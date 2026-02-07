@@ -119,6 +119,10 @@ func (s *SQLiteStore) initSchema() error {
 
 		-- Archival
 		archived BOOLEAN DEFAULT FALSE,
+		reviewed BOOLEAN DEFAULT FALSE,
+
+		-- Soft delete
+		deleted_at TIMESTAMP NULL,
 
 		-- Additional directories for --add-dir support
 		additional_directories TEXT
@@ -1221,6 +1225,49 @@ func (s *SQLiteStore) applyMigrations() error {
 		slog.Info("Migration 24 applied successfully")
 	}
 
+	// Migration 25: Add deleted_at column for soft delete support
+	if currentVersion < 25 {
+		slog.Info("Applying migration 25: Add deleted_at column for soft delete support")
+
+		// Check if deleted_at column already exists for idempotency
+		var deletedAtExists int
+		err := s.db.QueryRow(`
+			SELECT COUNT(*) FROM pragma_table_info('sessions')
+			WHERE name = 'deleted_at'
+		`).Scan(&deletedAtExists)
+		if err != nil {
+			return fmt.Errorf("failed to check for deleted_at column: %w", err)
+		}
+
+		if deletedAtExists == 0 {
+			// Add deleted_at column
+			_, err = s.db.Exec(`ALTER TABLE sessions ADD COLUMN deleted_at TIMESTAMP NULL`)
+			if err != nil {
+				return fmt.Errorf("failed to add deleted_at column: %w", err)
+			}
+		}
+
+		// Add index for efficient filtering
+		_, err = s.db.Exec(`
+			CREATE INDEX IF NOT EXISTS idx_sessions_deleted_at
+			ON sessions(deleted_at)
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to create deleted_at index: %w", err)
+		}
+
+		// Record migration
+		_, err = s.db.Exec(`
+			INSERT INTO schema_version (version, description)
+			VALUES (25, 'Add deleted_at column for soft delete support')
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to record migration 25: %w", err)
+		}
+
+		slog.Info("Migration 25 applied successfully")
+	}
+
 	return nil
 }
 
@@ -1492,6 +1539,46 @@ func (s *SQLiteStore) HardDeleteSession(ctx context.Context, sessionID string) e
 	return nil
 }
 
+// SoftDeleteSession marks a session as deleted by setting deleted_at timestamp
+func (s *SQLiteStore) SoftDeleteSession(ctx context.Context, sessionID string) error {
+	query := `UPDATE sessions SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`
+	result, err := s.db.ExecContext(ctx, query, time.Now(), sessionID)
+	if err != nil {
+		return fmt.Errorf("failed to soft delete session: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return sql.ErrNoRows
+	}
+
+	return nil
+}
+
+// RestoreSession clears the deleted_at timestamp to restore a soft-deleted session
+func (s *SQLiteStore) RestoreSession(ctx context.Context, sessionID string) error {
+	query := `UPDATE sessions SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL`
+	result, err := s.db.ExecContext(ctx, query, sessionID)
+	if err != nil {
+		return fmt.Errorf("failed to restore session: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return sql.ErrNoRows
+	}
+
+	return nil
+}
+
 // GetSession retrieves a session by ID
 func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Session, error) {
 	query := `
@@ -1502,7 +1589,7 @@ func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Sessio
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 			duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
 		FROM sessions WHERE id = ?
 	`
 
@@ -1522,6 +1609,7 @@ func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Sessio
 	var proxyBaseURL, proxyModelOverride, proxyAPIKey sql.NullString
 	var additionalDirectories sql.NullString
 	var editorState sql.NullString
+	var deletedAt sql.NullTime
 
 	err := s.db.QueryRowContext(ctx, query, sessionID).Scan(
 		&session.ID, &session.RunID, &claudeSessionID, &parentSessionID,
@@ -1532,7 +1620,7 @@ func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Sessio
 		&costUSD, &inputTokens, &outputTokens, &cacheCreationInputTokens, &cacheReadInputTokens, &effectiveContextTokens,
 		&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 		&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
-		&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState,
+		&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
 	)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("session not found: %s", sessionID)
@@ -1620,6 +1708,11 @@ func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Sessio
 		session.EditorState = &editorState.String
 	}
 
+	// Handle deleted_at
+	if deletedAt.Valid {
+		session.DeletedAt = &deletedAt.Time
+	}
+
 	return &session, nil
 }
 
@@ -1633,7 +1726,7 @@ func (s *SQLiteStore) GetSessionByRunID(ctx context.Context, runID string) (*Ses
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 			duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
 		FROM sessions
 		WHERE run_id = ?
 	`
@@ -1654,6 +1747,7 @@ func (s *SQLiteStore) GetSessionByRunID(ctx context.Context, runID string) (*Ses
 	var proxyBaseURL, proxyModelOverride, proxyAPIKey sql.NullString
 	var additionalDirectories sql.NullString
 	var editorState sql.NullString
+	var deletedAt sql.NullTime
 
 	err := s.db.QueryRowContext(ctx, query, runID).Scan(
 		&session.ID, &session.RunID, &claudeSessionID, &parentSessionID,
@@ -1664,7 +1758,7 @@ func (s *SQLiteStore) GetSessionByRunID(ctx context.Context, runID string) (*Ses
 		&costUSD, &inputTokens, &outputTokens, &cacheCreationInputTokens, &cacheReadInputTokens, &effectiveContextTokens,
 		&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 		&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
-		&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState,
+		&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil // No session found
@@ -1752,6 +1846,11 @@ func (s *SQLiteStore) GetSessionByRunID(ctx context.Context, runID string) (*Ses
 		session.EditorState = &editorState.String
 	}
 
+	// Handle deleted_at
+	if deletedAt.Valid {
+		session.DeletedAt = &deletedAt.Time
+	}
+
 	return &session, nil
 }
 
@@ -1765,8 +1864,9 @@ func (s *SQLiteStore) ListSessions(ctx context.Context) ([]*Session, error) {
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 		duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
 		FROM sessions
+		WHERE deleted_at IS NULL
 		ORDER BY last_activity_at DESC
 	`
 
@@ -1794,6 +1894,7 @@ func (s *SQLiteStore) ListSessions(ctx context.Context) ([]*Session, error) {
 		var proxyBaseURL, proxyModelOverride, proxyAPIKey sql.NullString
 		var additionalDirectories sql.NullString
 		var editorState sql.NullString
+		var deletedAt sql.NullTime
 
 		err := rows.Scan(
 			&session.ID, &session.RunID, &claudeSessionID, &parentSessionID,
@@ -1804,7 +1905,7 @@ func (s *SQLiteStore) ListSessions(ctx context.Context) ([]*Session, error) {
 			&costUSD, &inputTokens, &outputTokens, &cacheCreationInputTokens, &cacheReadInputTokens, &effectiveContextTokens,
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
-			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState,
+			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -1891,6 +1992,11 @@ func (s *SQLiteStore) ListSessions(ctx context.Context) ([]*Session, error) {
 			session.EditorState = &editorState.String
 		}
 
+		// Handle deleted_at
+		if deletedAt.Valid {
+			session.DeletedAt = &deletedAt.Time
+		}
+
 		sessions = append(sessions, &session)
 	}
 
@@ -1918,7 +2024,7 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 			duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
 		FROM sessions
 		WHERE 1=1
 		AND NOT EXISTS (
@@ -1927,7 +2033,8 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 		)
 		AND (archived IS NULL OR archived = 0)
 		AND status != 'draft'
-		AND status != 'discarded'`
+		AND status != 'discarded'
+		AND deleted_at IS NULL`
 
 	var args []interface{}
 
@@ -1969,6 +2076,7 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 		var proxyBaseURL, proxyModelOverride, proxyAPIKey sql.NullString
 		var additionalDirectories sql.NullString
 		var editorState sql.NullString
+		var deletedAt sql.NullTime
 
 		err := rows.Scan(
 			&session.ID, &session.RunID, &claudeSessionID, &parentSessionID,
@@ -1979,7 +2087,7 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 			&costUSD, &inputTokens, &outputTokens, &cacheCreationInputTokens, &cacheReadInputTokens, &effectiveContextTokens,
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
-			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState,
+			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -2064,6 +2172,11 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 		// Handle editor state
 		if editorState.Valid {
 			session.EditorState = &editorState.String
+		}
+
+		// Handle deleted_at
+		if deletedAt.Valid {
+			session.DeletedAt = &deletedAt.Time
 		}
 
 		sessions = append(sessions, &session)
@@ -2092,12 +2205,13 @@ func (s *SQLiteStore) GetExpiredDangerousPermissionsSessions(ctx context.Context
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 		duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
 		FROM sessions
 		WHERE dangerously_skip_permissions = 1
 			AND dangerously_skip_permissions_expires_at IS NOT NULL
 			AND dangerously_skip_permissions_expires_at < ?
 			AND status IN ('running', 'waiting_input', 'starting')
+			AND deleted_at IS NULL
 		ORDER BY dangerously_skip_permissions_expires_at ASC
 	`
 
@@ -2125,6 +2239,7 @@ func (s *SQLiteStore) GetExpiredDangerousPermissionsSessions(ctx context.Context
 		var proxyBaseURL, proxyModelOverride, proxyAPIKey sql.NullString
 		var additionalDirectories sql.NullString
 		var editorState sql.NullString
+		var deletedAt sql.NullTime
 
 		err := rows.Scan(
 			&session.ID, &session.RunID, &claudeSessionID, &parentSessionID,
@@ -2135,7 +2250,7 @@ func (s *SQLiteStore) GetExpiredDangerousPermissionsSessions(ctx context.Context
 			&costUSD, &inputTokens, &outputTokens, &cacheCreationInputTokens, &cacheReadInputTokens, &effectiveContextTokens,
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
-			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState,
+			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -2220,6 +2335,11 @@ func (s *SQLiteStore) GetExpiredDangerousPermissionsSessions(ctx context.Context
 		// Handle editor state
 		if editorState.Valid {
 			session.EditorState = &editorState.String
+		}
+
+		// Handle deleted_at
+		if deletedAt.Valid {
+			session.DeletedAt = &deletedAt.Time
 		}
 
 		sessions = append(sessions, &session)

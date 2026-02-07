@@ -14,6 +14,8 @@ type ConversationStore interface {
 	CreateSession(ctx context.Context, session *Session) error
 	UpdateSession(ctx context.Context, sessionID string, updates SessionUpdate) error
 	HardDeleteSession(ctx context.Context, sessionID string) error
+	SoftDeleteSession(ctx context.Context, sessionID string) error
+	RestoreSession(ctx context.Context, sessionID string) error
 	GetSession(ctx context.Context, sessionID string) (*Session, error)
 	GetSessionByRunID(ctx context.Context, runID string) (*Session, error)
 	ListSessions(ctx context.Context) ([]*Session, error)
@@ -113,6 +115,7 @@ type Session struct {
 	DangerouslySkipPermissionsTimeoutMs *int64     `db:"dangerously_skip_permissions_timeout_ms"`
 	Archived                            bool       // New field for session archiving
 	Reviewed                            bool       // New field for marking sessions as reviewed/checked
+	DeletedAt                           *time.Time // Soft delete timestamp
 
 	// Proxy configuration
 	ProxyEnabled       bool   `db:"proxy_enabled"`
