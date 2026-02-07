@@ -751,10 +751,10 @@ paths:
       parameters:
         - name: working_dir
           in: query
-          required: true
+          required: false
           schema:
             type: string
-          description: Working directory to search for commands
+          description: Working directory to search for commands. When omitted, aggregates commands from recent directories.
         - name: query
           in: query
           required: false

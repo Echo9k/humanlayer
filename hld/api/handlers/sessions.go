@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	claudecode "github.com/humanlayer/humanlayer/claudecode-go"
@@ -41,6 +42,18 @@ type CommandFrontmatter struct {
 	Description string `yaml:"description,omitempty"`
 	Model       string `yaml:"model,omitempty"`
 }
+
+// commandCacheEntry stores cached commands with an expiry time
+type commandCacheEntry struct {
+	commands map[string]api.SlashCommand
+	expiry   time.Time
+}
+
+// Per-directory command cache with 60-second TTL
+var (
+	commandCache   = make(map[string]commandCacheEntry)
+	commandCacheMu sync.RWMutex
+)
 
 func NewSessionHandlers(manager session.SessionManager, store store.ConversationStore, approvalManager approval.Manager) *SessionHandlers {
 	return &SessionHandlers{
@@ -1650,24 +1663,33 @@ func (h *SessionHandlers) GetDebugInfo(ctx context.Context, req api.GetDebugInfo
 
 // GetSlashCommands retrieves available slash commands for a working directory
 func (h *SessionHandlers) GetSlashCommands(ctx context.Context, req api.GetSlashCommandsRequestObject) (api.GetSlashCommandsResponseObject, error) {
-	// Get working directory from parameters
-	workingDir := req.Params.WorkingDir
+	// Dereference working_dir pointer (now optional)
+	var workingDir string
+	if req.Params.WorkingDir != nil {
+		workingDir = *req.Params.WorkingDir
+	}
+
+	// Determine which directories to search
+	var dirsToSearch []string
 	if workingDir == "" {
-		slog.Error("Working directory not provided",
-			"operation", "GetSlashCommands",
-		)
-		return api.GetSlashCommands400JSONResponse{
-			BadRequestJSONResponse: api.BadRequestJSONResponse{
-				Error: api.ErrorDetail{
-					Code:    "HLD-4001",
-					Message: "Working directory is required",
-				},
-			},
-		}, nil
+		// Aggregation mode: get recent working directories
+		recentPaths, err := h.store.GetRecentWorkingDirs(ctx, 10)
+		if err != nil {
+			slog.Warn("Failed to get recent working directories",
+				"error", fmt.Sprintf("%v", err),
+				"operation", "GetSlashCommands",
+			)
+			// Continue with empty list - will only show global commands
+		}
+		for _, rp := range recentPaths {
+			dirsToSearch = append(dirsToSearch, rp.Path)
+		}
+	} else {
+		// Single directory mode (backward compatible)
+		dirsToSearch = []string{workingDir}
 	}
 
 	// Build command directory paths
-	localCommandsDir := filepath.Join(expandTilde(workingDir), ".claude", "commands")
 
 	// Respect CLAUDE_CONFIG_DIR for global commands
 	configDir := os.Getenv("CLAUDE_CONFIG_DIR")
@@ -1684,13 +1706,14 @@ func (h *SessionHandlers) GetSlashCommands(ctx context.Context, req api.GetSlash
 	// Key is command name, value is the command with source
 	commandMap := make(map[string]api.SlashCommand)
 
-	// Helper function to discover commands from a directory
-	discoverCommands := func(dir string, source api.SlashCommandSource) error {
+	// Helper function to discover commands from a directory and return them
+	discoverCommandsInDir := func(dir string, source api.SlashCommandSource) map[string]api.SlashCommand {
+		result := make(map[string]api.SlashCommand)
 		if dir == "" {
-			return nil
+			return result
 		}
 
-		return filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 			if err != nil {
 				// Directory might not exist, that's ok
 				return nil
@@ -1721,49 +1744,83 @@ func (h *SessionHandlers) GetSlashCommands(ctx context.Context, req api.GetSlash
 					}
 				}
 
-				// Check if command already exists
-				if _, exists := commandMap[fullCommandName]; exists {
-					// Global commands take precedence
-					if source == api.SlashCommandSourceGlobal {
-						commandMap[fullCommandName] = api.SlashCommand{
-							Name:        fullCommandName,
-							Source:      source,
-							Description: &description,
-							Model:       &model,
-						}
-					}
-					// If source is "local" and global already exists, do nothing (global wins)
-				} else {
-					// New command, add it
-					commandMap[fullCommandName] = api.SlashCommand{
-						Name:        fullCommandName,
-						Source:      source,
-						Description: &description,
-						Model:       &model,
-					}
+				result[fullCommandName] = api.SlashCommand{
+					Name:        fullCommandName,
+					Source:      source,
+					Description: &description,
+					Model:       &model,
 				}
 			}
 
 			return nil
 		})
+
+		return result
 	}
 
-	// Discover local commands first
-	if err := discoverCommands(localCommandsDir, api.SlashCommandSourceLocal); err != nil && !os.IsNotExist(err) {
-		slog.Warn("Failed to read local commands directory",
-			"error", fmt.Sprintf("%v", err),
-			"commands_dir", localCommandsDir,
-			"operation", "GetSlashCommands",
-		)
+	// Helper function to get commands from cache or discover them
+	getCommandsForDir := func(dir string, source api.SlashCommandSource) map[string]api.SlashCommand {
+		cacheKey := dir
+		commandCacheMu.RLock()
+		entry, exists := commandCache[cacheKey]
+		commandCacheMu.RUnlock()
+
+		// Check if cache is valid
+		if exists && time.Now().Before(entry.expiry) {
+			return entry.commands
+		}
+
+		// Cache miss or expired - discover commands
+		localCommandsDir := filepath.Join(expandTilde(dir), ".claude", "commands")
+		localCommands := discoverCommandsInDir(localCommandsDir, source)
+
+		// Store in cache with 60-second TTL
+		commandCacheMu.Lock()
+		commandCache[cacheKey] = commandCacheEntry{
+			commands: localCommands,
+			expiry:   time.Now().Add(60 * time.Second),
+		}
+		commandCacheMu.Unlock()
+
+		return localCommands
+	}
+
+	// Discover local commands from all directories (first-seen wins for locals)
+	for _, dir := range dirsToSearch {
+		localCommands := getCommandsForDir(dir, api.SlashCommandSourceLocal)
+		for cmdName, cmd := range localCommands {
+			if _, exists := commandMap[cmdName]; !exists {
+				commandMap[cmdName] = cmd
+			}
+		}
 	}
 
 	// Then discover global commands (these will override local if duplicates exist)
-	if err := discoverCommands(globalCommandsDir, api.SlashCommandSourceGlobal); err != nil && !os.IsNotExist(err) {
-		slog.Warn("Failed to read global commands directory",
-			"error", fmt.Sprintf("%v", err),
-			"commands_dir", globalCommandsDir,
-			"operation", "GetSlashCommands",
-		)
+	// Use special cache key for global commands
+	globalCacheKey := "~~global~~"
+	commandCacheMu.RLock()
+	globalEntry, globalExists := commandCache[globalCacheKey]
+	commandCacheMu.RUnlock()
+
+	var globalCommands map[string]api.SlashCommand
+	if globalExists && time.Now().Before(globalEntry.expiry) {
+		globalCommands = globalEntry.commands
+	} else {
+		// Discover global commands
+		globalCommands = discoverCommandsInDir(globalCommandsDir, api.SlashCommandSourceGlobal)
+
+		// Cache global commands
+		commandCacheMu.Lock()
+		commandCache[globalCacheKey] = commandCacheEntry{
+			commands: globalCommands,
+			expiry:   time.Now().Add(60 * time.Second),
+		}
+		commandCacheMu.Unlock()
+	}
+
+	// Apply global commands (override locals)
+	for cmdName, cmd := range globalCommands {
+		commandMap[cmdName] = cmd
 	}
 
 	// Extract all commands from map

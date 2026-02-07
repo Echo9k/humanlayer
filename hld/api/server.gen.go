@@ -1035,8 +1035,8 @@ type LaunchDraftSessionJSONBody struct {
 
 // GetSlashCommandsParams defines parameters for GetSlashCommands.
 type GetSlashCommandsParams struct {
-	// WorkingDir Working directory to search for commands
-	WorkingDir string `form:"working_dir" json:"working_dir"`
+	// WorkingDir Working directory to search for commands. When omitted, aggregates commands from recent directories.
+	WorkingDir *string `form:"working_dir,omitempty" json:"working_dir,omitempty"`
 
 	// Query Fuzzy search query
 	Query *string `form:"query,omitempty" json:"query,omitempty"`
@@ -1814,16 +1814,9 @@ func (siw *ServerInterfaceWrapper) GetSlashCommands(c *gin.Context) {
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetSlashCommandsParams
 
-	// ------------- Required query parameter "working_dir" -------------
+	// ------------- Optional query parameter "working_dir" -------------
 
-	if paramValue := c.Query("working_dir"); paramValue != "" {
-
-	} else {
-		siw.ErrorHandler(c, fmt.Errorf("Query argument working_dir is required, but not found"), http.StatusBadRequest)
-		return
-	}
-
-	err = runtime.BindQueryParameter("form", true, true, "working_dir", c.Request.URL.Query(), &params.WorkingDir)
+	err = runtime.BindQueryParameter("form", true, false, "working_dir", c.Request.URL.Query(), &params.WorkingDir)
 	if err != nil {
 		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter working_dir: %w", err), http.StatusBadRequest)
 		return
@@ -4479,14 +4472,14 @@ var swaggerSpec = []string{
 	"3Gfwt/UvxESyytT+zkH5gwplbzyU9KSGV6grUf9s1vckCs5AyhkcXoBRLsgttXWuI8EMBwjMLJqny3ZT",
 	"jMcnSruN4mBiDGz6UW9lGB/3nGT06C/GtHPY1sCDp6e+ijZiBDGUBKV7BKGfe0HCcNkeJThXhYDHieFJ",
 	"Aa928RjJFdgJrxn8CrXR3eO/CKvKRQgPgEOUpqJr0s3ByvcaflivYeNBiQgl/Rpg8fkYV7ibHeSSYbma",
-	"2AdGBlCJeenEtfeKBVqOVHkJGwJodO/950P6QiSa72GBDFrGqSTVOLHgA792d13e7Crp10zC85OT3STD",
-	"Yi2eNE8t+jRLV7JasLfPFc8AhcVKsqrB1E7HUP11CqVgXcnJQhIxkV4t8G7Shjd0ckEWRBCW2Gxzz3fY",
-	"IN6gBPUjbmS0aHZkH3W7ysX/yNWVCn+y3coqbYfwZpH7Ry2hFKum/8SK6tB9d21+xEpKA8jkOzzSYwqc",
-	"T1K/cnaL893VcMCNIuBAQXe20AxVtdrmDZJqlFV/JIpqrTr/xATVXka+U1X3gjqMLvogBOKAqW+iZgWx",
-	"4h66MzxTGxMNLqEMtS3oUb5mW5UsP5ua565WXKqzly9fvnTPtugb2E7VcKpAxQxbZcOlTqtCIsJSI9hW",
-	"N72trtGUFUpLEl2QZJNkxCtu7nWv0sTrA0DJ8gllE7Uik4zzHDULolcDvfKq/jYvupaC6VX3t7e2BHX8",
-	"8RjzWky5fGPSyGCLwbvvvwphR/wIr+1GCxkQJA2GrSRl3tW7pUuXxGWHMBTQHOJVWHQc+seQa6tWf//y",
-	"/f8FAAD//1R9KmqD1AAA",
+	"2AdGBlCJeenEtfeKBVqOVHkJGwJodO/950P6QiSa72GBDFrGqTioDlCYaYaXS0GWWBFZAQ5Kgs2G9HPg",
+	"WwIX/LrfXeX/mgl7fiKzG3RYXMaT5rRFn3HpSmwL6OC5Yh+gCFlJgjWY2mkeKsVOoWysK09ZSCIm0qsb",
+	"3n0M4L2dXJAFEYQlNjPd8zM2CD0oV/2IGxktsB3ZR92uCgd45EpMhT/ZbiWYtkN4syD+o5ZbilXef2Kl",
+	"dui+uzY/YtWlAWTyHR70McXQJ6lfZbvFUe/qPeBGwXCgoDtblIaqWh30Bkk1SrA/EkW1Vqh/YoJqLznf",
+	"qdZ7ASBGb30QAnHA1DdRs4JYIRDdGZ60jYkRl1Cy2hb/KF++rcqbn03N01grLtXZy5cvX7onXvQNbKdq",
+	"OGCguoatyOHSrFUhEWGpEYKrm95W4mjKCqXViS5Iskky4hVC97pXKeX1AaC8+YSyiVqRScZ5jprF06uB",
+	"XnkVgpsXXUtx9ar721tbrjr+0Ix5WaZcvjF/ZLDFEAngvyBhR/wIL/NGix4QJA2GrSRl3uC7pUuX8GWH",
+	"MBTQHOJVWKAc+seQaytcf//y/f8FAAD//7sW6Zav1AAA",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file
