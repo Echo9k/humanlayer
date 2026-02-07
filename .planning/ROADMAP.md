@@ -12,7 +12,7 @@ This milestone stabilizes CodeLayer's existing features through targeted bug fix
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Session Deletion Reliability** - Sessions can be deleted without silent failures
+- [x] **Phase 1: Session Deletion Reliability** - Sessions can be deleted without silent failures
 - [ ] **Phase 2: UI State & Timing Polish** - UI remembers preferences and responds at natural speeds
 - [ ] **Phase 3: Multi-Directory Draft Sessions** - Draft session creation supports multiple directories
 - [ ] **Phase 4: Shared Command Discovery** - Slash commands are visible and discoverable
