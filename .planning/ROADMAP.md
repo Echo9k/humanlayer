@@ -31,9 +31,9 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Plans**: 3 plans
 
 Plans:
-- [ ] 01-01-PLAN.md — Backend soft delete + restore API (Wave 1)
-- [ ] 01-02-PLAN.md — Frontend single delete refactor + undo toast (Wave 2)
-- [ ] 01-03-PLAN.md — Context menu + bulk delete + verification (Wave 3)
+- [x] 01-01-PLAN.md — Backend soft delete + restore API (Wave 1)
+- [x] 01-02-PLAN.md — Frontend single delete refactor + undo toast (Wave 2)
+- [x] 01-03-PLAN.md — Context menu + bulk delete + verification (Wave 3)
 
 ### Phase 2: UI State & Timing Polish
 **Goal**: UI maintains user preferences and responds at natural human speeds
@@ -84,7 +84,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Session Deletion Reliability | 0/3 | Planning complete | - |
+| 1. Session Deletion Reliability | 3/3 | Complete | 2026-02-07 |
 | 2. UI State & Timing Polish | 0/TBD | Not started | - |
 | 3. Multi-Directory Draft Sessions | 0/TBD | Not started | - |
 | 4. Shared Command Discovery | 0/TBD | Not started | - |
