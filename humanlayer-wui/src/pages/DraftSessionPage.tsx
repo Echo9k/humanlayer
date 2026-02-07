@@ -11,6 +11,7 @@ export function DraftSessionPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const draftId = searchParams.get('id')
+  const inheritWorkingDir = searchParams.get('inheritWorkingDir')
   const { trackEvent } = usePostHogTracking()
 
   const [draftSession, setDraftSession] = useState<Session | null>(null)
@@ -126,6 +127,7 @@ export function DraftSessionPage() {
       session={draftSession}
       key={draftSession?.id} // this avoids us needing a useEffect when the session changes
       onSessionUpdated={handleSessionUpdated}
+      inheritWorkingDir={inheritWorkingDir}
     />
   )
 }

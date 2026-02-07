@@ -1,9 +1,9 @@
-import {
+import React, {
   useState,
   useRef,
   useCallback,
   useEffect,
-  ReactNode,
+  type ReactNode,
   Children,
   cloneElement,
   isValidElement,

@@ -67,7 +67,7 @@ function buildTaskGroups(events: ConversationEvent[]): {
 export function useTaskGrouping(events: ConversationEvent[], sessionId?: string) {
   // Track expansion state - initialize from localStorage if sessionId provided
   const [expandedTasks, setExpandedTasks] = useState<Set<string>>(() =>
-    sessionId ? getTaskGroupExpandedPreference(sessionId) : new Set()
+    sessionId ? getTaskGroupExpandedPreference(sessionId) : new Set(),
   )
 
   // Track previous expansion state for approval flow

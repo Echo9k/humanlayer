@@ -1,7 +1,7 @@
 import { NodeViewWrapper } from '@tiptap/react'
 import { X, ImageIcon } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 
 interface ImageNodeProps {
   node: {
@@ -20,7 +20,7 @@ export const ImageNode = ({ node, deleteNode }: ImageNodeProps) => {
   const [imageError, setImageError] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
 
-  const handleRemove = (e: React.MouseEvent) => {
+  const handleRemove = (e: MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
     deleteNode()

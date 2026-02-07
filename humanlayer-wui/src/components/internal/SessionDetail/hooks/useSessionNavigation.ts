@@ -47,7 +47,7 @@ export function useSessionNavigation({
   const isThinkingEvent = useCallback((event: ConversationEvent): boolean => {
     return Boolean(
       event.eventType === ConversationEventType.Thinking ||
-        (event.role === 'assistant' && event.content?.startsWith('<thinking>')),
+      (event.role === 'assistant' && event.content?.startsWith('<thinking>')),
     )
   }, [])
 

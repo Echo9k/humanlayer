@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, type ComponentType } from 'react'
 import {
   Search,
   Code,
@@ -41,7 +41,7 @@ import { MCPApiKeyDialog } from './MCPApiKeyDialog'
 /**
  * Icon mapping for presets
  */
-const PRESET_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+const PRESET_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   Search,
   Code,
   Database,

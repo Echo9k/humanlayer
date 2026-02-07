@@ -595,9 +595,7 @@ export const useStore = create<StoreState>((set, get) => {
     deleteSession: async (sessionId: string) => {
       // 1. Mark as deleting (visual loading state)
       set(state => ({
-        sessions: state.sessions.map(s =>
-          s.id === sessionId ? { ...s, _isDeleting: true } : s
-        ),
+        sessions: state.sessions.map(s => (s.id === sessionId ? { ...s, _isDeleting: true } : s)),
       }))
 
       try {
@@ -625,9 +623,7 @@ export const useStore = create<StoreState>((set, get) => {
       } catch (error) {
         // 4. Clear deleting state on failure
         set(state => ({
-          sessions: state.sessions.map(s =>
-            s.id === sessionId ? { ...s, _isDeleting: false } : s
-          ),
+          sessions: state.sessions.map(s => (s.id === sessionId ? { ...s, _isDeleting: false } : s)),
         }))
         logger.error('Failed to delete session:', error)
         throw error
@@ -646,7 +642,7 @@ export const useStore = create<StoreState>((set, get) => {
       // 1. Mark all as deleting (visual loading state)
       set(state => ({
         sessions: state.sessions.map(s =>
-          sessionIds.includes(s.id) ? { ...s, _isDeleting: true } : s
+          sessionIds.includes(s.id) ? { ...s, _isDeleting: true } : s,
         ),
       }))
 
@@ -685,7 +681,7 @@ export const useStore = create<StoreState>((set, get) => {
         // 4. Clear deleting state on failure
         set(state => ({
           sessions: state.sessions.map(s =>
-            sessionIds.includes(s.id) ? { ...s, _isDeleting: false } : s
+            sessionIds.includes(s.id) ? { ...s, _isDeleting: false } : s,
           ),
         }))
         logger.error('Failed to bulk delete sessions:', error)

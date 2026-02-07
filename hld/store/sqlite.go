@@ -3165,7 +3165,7 @@ func (s *SQLiteStore) StoreApprovalImages(ctx context.Context, approvalID string
 	for _, path := range imagePaths {
 		// Try to get file info for size and mime type
 		var sizeBytes int64 = 0
-		var mimeType string = "image/unknown"
+		mimeType := "image/unknown"
 
 		// Determine mime type from extension
 		ext := strings.ToLower(filepath.Ext(path))

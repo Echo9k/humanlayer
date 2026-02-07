@@ -142,10 +142,7 @@ export class HTTPDaemonClient implements IDaemonClient {
 
   // Session Management Methods
 
-  async getSlashCommands(params: {
-    workingDir?: string
-    query?: string
-  }): Promise<{
+  async getSlashCommands(params: { workingDir?: string; query?: string }): Promise<{
     data: Array<{ name: string; source: 'local' | 'global'; description?: string; model?: string }>
   }> {
     await this.ensureConnected()

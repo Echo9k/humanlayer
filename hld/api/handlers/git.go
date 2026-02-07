@@ -347,10 +347,10 @@ func getGitStatus(dir string) (*GitStatusResponse, error) {
 	// Get ahead/behind counts
 	if upstream, _ := runGitCommand(dir, "rev-parse", "--abbrev-ref", "@{upstream}"); upstream != "" {
 		if ahead, _ := runGitCommand(dir, "rev-list", "--count", "@{upstream}..HEAD"); ahead != "" {
-			fmt.Sscanf(ahead, "%d", &status.Ahead)
+			_, _ = fmt.Sscanf(ahead, "%d", &status.Ahead)
 		}
 		if behind, _ := runGitCommand(dir, "rev-list", "--count", "HEAD..@{upstream}"); behind != "" {
-			fmt.Sscanf(behind, "%d", &status.Behind)
+			_, _ = fmt.Sscanf(behind, "%d", &status.Behind)
 		}
 	}
 
@@ -440,8 +440,8 @@ func getGitDiff(dir string) (string, int, int) {
 		parts := strings.Fields(line)
 		if len(parts) >= 2 {
 			var a, d int
-			fmt.Sscanf(parts[0], "%d", &a)
-			fmt.Sscanf(parts[1], "%d", &d)
+			_, _ = fmt.Sscanf(parts[0], "%d", &a)
+			_, _ = fmt.Sscanf(parts[1], "%d", &d)
 			additions += a
 			deletions += d
 		}

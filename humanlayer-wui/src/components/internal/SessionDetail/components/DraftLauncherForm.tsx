@@ -32,7 +32,11 @@ interface DraftLauncherFormProps {
   //onCreateDraft?: () => Promise<Session | null | undefined>
 }
 
-export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({ session, onSessionUpdated, inheritWorkingDir }) => {
+export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
+  session,
+  onSessionUpdated,
+  inheritWorkingDir,
+}) => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const titleInputRef = useRef<HTMLInputElement>(null)

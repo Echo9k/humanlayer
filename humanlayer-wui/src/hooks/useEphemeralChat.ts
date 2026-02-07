@@ -37,7 +37,11 @@ export function useEphemeralChat(session: Session, options: UseEphemeralChatOpti
   // Get current session's messages
   const messages = getMessagesForSession(session.id)
 
-  debugLog('Hook render', { sessionId: session.id, messageCount: messages.length, mapSize: messagesBySession.size })
+  debugLog('Hook render', {
+    sessionId: session.id,
+    messageCount: messages.length,
+    mapSize: messagesBySession.size,
+  })
 
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -52,13 +56,16 @@ export function useEphemeralChat(session: Session, options: UseEphemeralChatOpti
   const { includeRecentEvents = true, maxEvents = 20 } = options
 
   // Helper to update messages for a specific session
-  const setMessagesForSession = useCallback((sessionId: string, updater: (prev: EphemeralMessage[]) => EphemeralMessage[]) => {
-    const current = messagesBySession.get(sessionId) || []
-    const updated = updater(current)
-    messagesBySession.set(sessionId, updated)
-    debugLog('Messages updated', { sessionId, prevCount: current.length, newCount: updated.length })
-    forceUpdate({})
-  }, [])
+  const setMessagesForSession = useCallback(
+    (sessionId: string, updater: (prev: EphemeralMessage[]) => EphemeralMessage[]) => {
+      const current = messagesBySession.get(sessionId) || []
+      const updated = updater(current)
+      messagesBySession.set(sessionId, updated)
+      debugLog('Messages updated', { sessionId, prevCount: current.length, newCount: updated.length })
+      forceUpdate({})
+    },
+    [],
+  )
 
   const sendMessage = useCallback(
     async (content: string) => {

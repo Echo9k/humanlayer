@@ -649,6 +649,7 @@ func TestContinueSessionInheritance(t *testing.T) {
 
 		if overrideServer == nil {
 			t.Fatal("Override server not found")
+			return
 		}
 
 		if overrideServer.Command != "override-cmd" {
@@ -935,6 +936,7 @@ func TestContinueSessionInheritance(t *testing.T) {
 
 		if childMCPServer == nil {
 			t.Fatal("HTTP test server not found")
+			return
 		}
 
 		// Verify basic inheritance

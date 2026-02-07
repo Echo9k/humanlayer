@@ -467,7 +467,13 @@ export function useSessionLauncherHotkeys() {
     () => {
       // Navigate to draft route without creating a session
       // The draft will be created lazily when user starts typing
-      window.location.hash = '/sessions/draft'
+      // Pass the current session's working directory so the new draft inherits it
+      const activeSession = useStore.getState().activeSessionDetail?.session
+      if (activeSession?.workingDir) {
+        window.location.hash = `/sessions/draft?inheritWorkingDir=${encodeURIComponent(activeSession.workingDir)}`
+      } else {
+        window.location.hash = '/sessions/draft'
+      }
     },
     {
       scopes: [HOTKEY_SCOPES.ROOT],

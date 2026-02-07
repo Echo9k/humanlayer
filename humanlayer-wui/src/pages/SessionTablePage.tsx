@@ -102,8 +102,7 @@ export function SessionTablePage() {
         return column
       } else {
         // New column, default to descending for dates, ascending for text
-        const defaultDirection =
-          column === 'createdAt' || column === 'lastActivityAt' ? 'desc' : 'asc'
+        const defaultDirection = column === 'createdAt' || column === 'lastActivityAt' ? 'desc' : 'asc'
         setSortDirectionState(defaultDirection)
         setSessionSortDirection(defaultDirection)
         setSessionSortColumn(column)
@@ -299,9 +298,7 @@ export function SessionTablePage() {
 
     startKeyboardNavigation()
 
-    const currentIndex = focusedSession
-      ? sortedSessions.findIndex(s => s.id === focusedSession.id)
-      : -1
+    const currentIndex = focusedSession ? sortedSessions.findIndex(s => s.id === focusedSession.id) : -1
 
     // If no session is focused or we're at the last session, focus the first session
     if (currentIndex === -1 || currentIndex === sortedSessions.length - 1) {
@@ -318,9 +315,7 @@ export function SessionTablePage() {
 
     startKeyboardNavigation()
 
-    const currentIndex = focusedSession
-      ? sortedSessions.findIndex(s => s.id === focusedSession.id)
-      : -1
+    const currentIndex = focusedSession ? sortedSessions.findIndex(s => s.id === focusedSession.id) : -1
 
     // If no session is focused or we're at the first session, focus the last session
     if (currentIndex === -1 || currentIndex === 0) {

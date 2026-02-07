@@ -1713,7 +1713,7 @@ func (h *SessionHandlers) GetSlashCommands(ctx context.Context, req api.GetSlash
 			return result
 		}
 
-		filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 			if err != nil {
 				// Directory might not exist, that's ok
 				return nil

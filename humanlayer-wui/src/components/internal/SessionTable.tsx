@@ -896,10 +896,9 @@ function SessionTableInner({
       await archiveSession(session.id, isArchiving)
 
       // Track the archive/unarchive event
-      trackEvent(
-        isArchiving ? POSTHOG_EVENTS.SESSION_ARCHIVED : POSTHOG_EVENTS.SESSION_UNARCHIVED,
-        { count: 1 },
-      )
+      trackEvent(isArchiving ? POSTHOG_EVENTS.SESSION_ARCHIVED : POSTHOG_EVENTS.SESSION_UNARCHIVED, {
+        count: 1,
+      })
 
       // Set focus to the determined session
       if (nextFocusSession && handleFocusSession) {
@@ -977,7 +976,6 @@ function SessionTableInner({
     ],
   )
 
-
   // Helper to render a session row
   const renderSessionRow = (session: Session, hideWorkingDir = false) => (
     <ContextMenu key={session.id}>
@@ -1000,188 +998,190 @@ function SessionTableInner({
             session._isDeleting && 'opacity-50 pointer-events-none',
           )}
         >
-      <TableCell
-        className="w-[40px]"
-        onClick={e => {
-          e.stopPropagation()
-          toggleSessionSelection(session.id)
-        }}
-      >
-        <div className="flex items-center justify-center">
-          <div
-            className={cn(
-              'transition-all duration-200 ease-in-out',
-              focusedSession?.id === session.id || selectedSessions.size > 0
-                ? 'opacity-100 scale-100'
-                : 'opacity-0 scale-75',
-            )}
+          <TableCell
+            className="w-[40px]"
+            onClick={e => {
+              e.stopPropagation()
+              toggleSessionSelection(session.id)
+            }}
           >
-            {selectedSessions.has(session.id) ? (
-              <CheckSquare className="w-4 h-4 text-primary" />
+            <div className="flex items-center justify-center">
+              <div
+                className={cn(
+                  'transition-all duration-200 ease-in-out',
+                  focusedSession?.id === session.id || selectedSessions.size > 0
+                    ? 'opacity-100 scale-100'
+                    : 'opacity-0 scale-75',
+                )}
+              >
+                {selectedSessions.has(session.id) ? (
+                  <CheckSquare className="w-4 h-4 text-primary" />
+                ) : (
+                  <Square className="w-4 h-4 text-muted-foreground" />
+                )}
+              </div>
+            </div>
+          </TableCell>
+          {isArchivedView && (
+            <TableCell
+              className="w-[40px]"
+              onClick={e => {
+                e.stopPropagation()
+                updateSessionOptimistic(session.id, { reviewed: !session.reviewed })
+              }}
+            >
+              <div className="flex items-center justify-center">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <div className="cursor-pointer">
+                      {session.reviewed ? (
+                        <CheckCircle2 className="w-4 h-4 text-green-500" />
+                      ) : (
+                        <Circle className="w-4 h-4 text-muted-foreground hover:text-green-500/50" />
+                      )}
+                    </div>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {session.reviewed ? 'Mark as not reviewed' : 'Mark as reviewed'}
+                  </TooltipContent>
+                </Tooltip>
+              </div>
+            </TableCell>
+          )}
+          {!isDraftsView && (
+            <TableCell className={getStatusTextClass(session.status)}>
+              {session.status !== SessionStatus.Failed && (
+                <>
+                  {session.dangerouslySkipPermissions ? (
+                    <>
+                      <ShieldOff
+                        className="inline-block w-4 h-4 text-[var(--terminal-error)] animate-pulse-error align-text-bottom"
+                        strokeWidth={3}
+                      />{' '}
+                    </>
+                  ) : session.autoAcceptEdits ? (
+                    <span className="align-text-top text-[var(--terminal-warning)] text-base leading-none animate-pulse-warning">
+                      {'⏵⏵ '}
+                    </span>
+                  ) : null}
+                </>
+              )}
+              {renderSessionStatus(session)}
+            </TableCell>
+          )}
+          {!hideWorkingDir && (
+            <TableCell className="max-w-[200px]">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  {/* Sets direction RTL with ellipsis at the start, and uses an inner <bdo> LTR override to keep the entire path (slashes/tilde) in logical order*/}
+                  <span
+                    className="block truncate cursor-help text-sm"
+                    style={{
+                      direction: 'rtl',
+                      textAlign: 'left',
+                      overflow: 'hidden',
+                      whiteSpace: 'nowrap',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    <bdo dir="ltr" style={{ unicodeBidi: 'bidi-override' }}>
+                      {session.workingDir || '-'}
+                    </bdo>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-[600px]">
+                  <span className="font-mono text-sm">
+                    {session.workingDir || 'No working directory'}
+                  </span>
+                </TooltipContent>
+              </Tooltip>
+            </TableCell>
+          )}
+          <TableCell>
+            {editingSessionId === session.id ? (
+              <div className="flex items-center gap-2">
+                <Input
+                  value={editValue}
+                  onChange={e => setEditValue(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      saveEdit()
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault()
+                      cancelEdit()
+                    }
+                  }}
+                  onClick={e => e.stopPropagation()}
+                  className="h-7 text-sm"
+                  autoFocus
+                />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={e => {
+                    e.stopPropagation()
+                    saveEdit()
+                  }}
+                  className="h-7 px-2"
+                >
+                  Save
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={e => {
+                    e.stopPropagation()
+                    cancelEdit()
+                  }}
+                  className="h-7 px-2"
+                >
+                  Cancel
+                </Button>
+              </div>
             ) : (
-              <Square className="w-4 h-4 text-muted-foreground" />
+              <div className="flex items-center gap-2 group">
+                <span>
+                  {renderHighlightedText(
+                    session.title ||
+                      session.summary ||
+                      (session.query ? truncate(session.query, 80) : '') ||
+                      truncate(extractTextFromEditorState(session.editorState), 80),
+                    session.id,
+                  )}
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={e => {
+                    e.stopPropagation()
+                    startEdit(session.id, session.title || '', session.summary || '')
+                  }}
+                  className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                >
+                  <Pencil className="h-3 w-3" />
+                </Button>
+              </div>
             )}
-          </div>
-        </div>
-      </TableCell>
-      {isArchivedView && (
-        <TableCell
-          className="w-[40px]"
-          onClick={e => {
-            e.stopPropagation()
-            updateSessionOptimistic(session.id, { reviewed: !session.reviewed })
-          }}
-        >
-          <div className="flex items-center justify-center">
+          </TableCell>
+          <TableCell>{session.model || <CircleOff className="w-4 h-4" />}</TableCell>
+          <TableCell>
             <Tooltip>
               <TooltipTrigger asChild>
-                <div className="cursor-pointer">
-                  {session.reviewed ? (
-                    <CheckCircle2 className="w-4 h-4 text-green-500" />
-                  ) : (
-                    <Circle className="w-4 h-4 text-muted-foreground hover:text-green-500/50" />
-                  )}
-                </div>
+                <span className="cursor-help">{formatTimestamp(session.createdAt)}</span>
               </TooltipTrigger>
-              <TooltipContent>
-                {session.reviewed ? 'Mark as not reviewed' : 'Mark as reviewed'}
-              </TooltipContent>
+              <TooltipContent>{formatAbsoluteTimestamp(session.createdAt)}</TooltipContent>
             </Tooltip>
-          </div>
-        </TableCell>
-      )}
-      {!isDraftsView && (
-        <TableCell className={getStatusTextClass(session.status)}>
-          {session.status !== SessionStatus.Failed && (
-            <>
-              {session.dangerouslySkipPermissions ? (
-                <>
-                  <ShieldOff
-                    className="inline-block w-4 h-4 text-[var(--terminal-error)] animate-pulse-error align-text-bottom"
-                    strokeWidth={3}
-                  />{' '}
-                </>
-              ) : session.autoAcceptEdits ? (
-                <span className="align-text-top text-[var(--terminal-warning)] text-base leading-none animate-pulse-warning">
-                  {'⏵⏵ '}
-                </span>
-              ) : null}
-            </>
-          )}
-          {renderSessionStatus(session)}
-        </TableCell>
-      )}
-      {!hideWorkingDir && (
-        <TableCell className="max-w-[200px]">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              {/* Sets direction RTL with ellipsis at the start, and uses an inner <bdo> LTR override to keep the entire path (slashes/tilde) in logical order*/}
-              <span
-                className="block truncate cursor-help text-sm"
-                style={{
-                  direction: 'rtl',
-                  textAlign: 'left',
-                  overflow: 'hidden',
-                  whiteSpace: 'nowrap',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                <bdo dir="ltr" style={{ unicodeBidi: 'bidi-override' }}>
-                  {session.workingDir || '-'}
-                </bdo>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-[600px]">
-              <span className="font-mono text-sm">{session.workingDir || 'No working directory'}</span>
-            </TooltipContent>
-          </Tooltip>
-        </TableCell>
-      )}
-      <TableCell>
-        {editingSessionId === session.id ? (
-          <div className="flex items-center gap-2">
-            <Input
-              value={editValue}
-              onChange={e => setEditValue(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  saveEdit()
-                } else if (e.key === 'Escape') {
-                  e.preventDefault()
-                  cancelEdit()
-                }
-              }}
-              onClick={e => e.stopPropagation()}
-              className="h-7 text-sm"
-              autoFocus
-            />
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={e => {
-                e.stopPropagation()
-                saveEdit()
-              }}
-              className="h-7 px-2"
-            >
-              Save
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={e => {
-                e.stopPropagation()
-                cancelEdit()
-              }}
-              className="h-7 px-2"
-            >
-              Cancel
-            </Button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 group">
-            <span>
-              {renderHighlightedText(
-                session.title ||
-                  session.summary ||
-                  (session.query ? truncate(session.query, 80) : '') ||
-                  truncate(extractTextFromEditorState(session.editorState), 80),
-                session.id,
-              )}
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={e => {
-                e.stopPropagation()
-                startEdit(session.id, session.title || '', session.summary || '')
-              }}
-              className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
-            >
-              <Pencil className="h-3 w-3" />
-            </Button>
-          </div>
-        )}
-      </TableCell>
-      <TableCell>{session.model || <CircleOff className="w-4 h-4" />}</TableCell>
-      <TableCell>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="cursor-help">{formatTimestamp(session.createdAt)}</span>
-          </TooltipTrigger>
-          <TooltipContent>{formatAbsoluteTimestamp(session.createdAt)}</TooltipContent>
-        </Tooltip>
-      </TableCell>
-      <TableCell>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="cursor-help">{formatTimestamp(session.lastActivityAt)}</span>
-          </TooltipTrigger>
-          <TooltipContent>{formatAbsoluteTimestamp(session.lastActivityAt)}</TooltipContent>
-        </Tooltip>
-      </TableCell>
-    </TableRow>
+          </TableCell>
+          <TableCell>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="cursor-help">{formatTimestamp(session.lastActivityAt)}</span>
+              </TooltipTrigger>
+              <TooltipContent>{formatAbsoluteTimestamp(session.lastActivityAt)}</TooltipContent>
+            </Tooltip>
+          </TableCell>
+        </TableRow>
       </ContextMenuTrigger>
 
       <ContextMenuContent className="w-48">
@@ -1223,10 +1223,7 @@ function SessionTableInner({
         {session.archived && (
           <>
             <ContextMenuSeparator />
-            <ContextMenuItem
-              variant="destructive"
-              onClick={() => handleDeleteFromContextMenu(session)}
-            >
+            <ContextMenuItem variant="destructive" onClick={() => handleDeleteFromContextMenu(session)}>
               <Trash2 className="mr-2 h-4 w-4" />
               Delete
               <ContextMenuShortcut>D D</ContextMenuShortcut>
@@ -1255,9 +1252,7 @@ function SessionTableInner({
           {/* Bulk action toolbar */}
           {selectedSessions.size > 0 && (
             <div className="flex items-center gap-2 mb-3 p-2 bg-muted/30 rounded-md border">
-              <span className="text-sm text-muted-foreground">
-                {selectedSessions.size} selected
-              </span>
+              <span className="text-sm text-muted-foreground">{selectedSessions.size} selected</span>
               <Button
                 variant="ghost"
                 size="sm"

@@ -104,10 +104,7 @@ export interface DaemonClient {
 
   // Session methods
   launchSession(params: LaunchSessionParams | LaunchSessionRequest): Promise<CreateSessionResponseData>
-  getSlashCommands(params: {
-    workingDir: string
-    query?: string
-  }): Promise<{
+  getSlashCommands(params: { workingDir: string; query?: string }): Promise<{
     data: Array<{ name: string; source: 'local' | 'global'; description?: string; model?: string }>
   }>
   searchSessions(params: { query?: string; limit?: number }): Promise<{ data: Session[] }>

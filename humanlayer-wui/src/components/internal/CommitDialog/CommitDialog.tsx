@@ -75,14 +75,14 @@ export function CommitDialog({ open, onOpenChange, session, conversation }: Comm
       }
 
       // Auto-generate commit message
-      await generateCommitMessage(status)
+      await generateCommitMessage()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to get git status')
       setDialogState('error')
     }
   }
 
-  const generateCommitMessage = async (_status?: GitStatusResponse) => {
+  const generateCommitMessage = async () => {
     setDialogState('generating')
     setError(null)
 
@@ -111,7 +111,7 @@ export function CommitDialog({ open, onOpenChange, session, conversation }: Comm
   const handleRegenerate = async () => {
     setIsRegenerating(true)
     try {
-      await generateCommitMessage(gitStatus || undefined)
+      await generateCommitMessage()
     } finally {
       setIsRegenerating(false)
     }
@@ -151,7 +151,7 @@ export function CommitDialog({ open, onOpenChange, session, conversation }: Comm
           try {
             await archiveSession(session.id, true)
             toast.success('Session archived')
-          } catch (archiveErr) {
+          } catch {
             toast.error('Failed to archive session')
           }
         }
