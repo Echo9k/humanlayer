@@ -21,6 +21,9 @@ import type {
   BulkDeleteResponse,
   BulkRestoreDraftsRequest,
   BulkRestoreDraftsResponse,
+  BulkRestoreSessions200Response,
+  BulkRestoreSessions207Response,
+  BulkRestoreSessionsRequest,
   ContinueSessionRequest,
   ContinueSessionResponse,
   ConversationResponse,
@@ -31,6 +34,7 @@ import type {
   InterruptSessionResponse,
   LaunchDraftSessionRequest,
   RecentPathsResponse,
+  RestoreSession200Response,
   SessionResponse,
   SessionSearchResponse,
   SessionsResponse,
@@ -51,6 +55,12 @@ import {
     BulkRestoreDraftsRequestToJSON,
     BulkRestoreDraftsResponseFromJSON,
     BulkRestoreDraftsResponseToJSON,
+    BulkRestoreSessions200ResponseFromJSON,
+    BulkRestoreSessions200ResponseToJSON,
+    BulkRestoreSessions207ResponseFromJSON,
+    BulkRestoreSessions207ResponseToJSON,
+    BulkRestoreSessionsRequestFromJSON,
+    BulkRestoreSessionsRequestToJSON,
     ContinueSessionRequestFromJSON,
     ContinueSessionRequestToJSON,
     ContinueSessionResponseFromJSON,
@@ -71,6 +81,8 @@ import {
     LaunchDraftSessionRequestToJSON,
     RecentPathsResponseFromJSON,
     RecentPathsResponseToJSON,
+    RestoreSession200ResponseFromJSON,
+    RestoreSession200ResponseToJSON,
     SessionResponseFromJSON,
     SessionResponseToJSON,
     SessionSearchResponseFromJSON,
@@ -95,6 +107,10 @@ export interface BulkDeleteSessionsRequest {
 
 export interface BulkRestoreDraftsOperationRequest {
     bulkRestoreDraftsRequest: BulkRestoreDraftsRequest;
+}
+
+export interface BulkRestoreSessionsOperationRequest {
+    bulkRestoreSessionsRequest: BulkRestoreSessionsRequest;
 }
 
 export interface ContinueSessionOperationRequest {
@@ -153,6 +169,10 @@ export interface ListSessionsRequest {
     filter?: ListSessionsFilterEnum;
 }
 
+export interface RestoreSessionRequest {
+    id: string;
+}
+
 export interface SearchSessionsRequest {
     query?: string;
     limit?: number;
@@ -187,7 +207,7 @@ export interface SessionsApiInterface {
     bulkArchiveSessions(requestParameters: BulkArchiveSessionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<BulkArchiveResponse>;
 
     /**
-     * Permanently delete multiple archived sessions in a single operation
+     * Soft delete multiple archived sessions in a single operation
      * @summary Bulk delete sessions
      * @param {BulkDeleteRequest} bulkDeleteRequest 
      * @param {*} [options] Override http request option.
@@ -197,7 +217,7 @@ export interface SessionsApiInterface {
     bulkDeleteSessionsRaw(requestParameters: BulkDeleteSessionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<BulkDeleteResponse>>;
 
     /**
-     * Permanently delete multiple archived sessions in a single operation
+     * Soft delete multiple archived sessions in a single operation
      * Bulk delete sessions
      */
     bulkDeleteSessions(requestParameters: BulkDeleteSessionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<BulkDeleteResponse>;
@@ -217,6 +237,22 @@ export interface SessionsApiInterface {
      * Restore multiple discarded draft sessions
      */
     bulkRestoreDrafts(requestParameters: BulkRestoreDraftsOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<BulkRestoreDraftsResponse>;
+
+    /**
+     * Restore multiple soft-deleted sessions in a single operation
+     * @summary Bulk restore soft-deleted sessions
+     * @param {BulkRestoreSessionsRequest} bulkRestoreSessionsRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SessionsApiInterface
+     */
+    bulkRestoreSessionsRaw(requestParameters: BulkRestoreSessionsOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<BulkRestoreSessions200Response>>;
+
+    /**
+     * Restore multiple soft-deleted sessions in a single operation
+     * Bulk restore soft-deleted sessions
+     */
+    bulkRestoreSessions(requestParameters: BulkRestoreSessionsOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<BulkRestoreSessions200Response>;
 
     /**
      * Create a new session that continues from an existing session, inheriting its conversation history. 
@@ -268,8 +304,8 @@ export interface SessionsApiInterface {
     deleteDraftSession(requestParameters: DeleteDraftSessionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
     /**
-     * Permanently delete an archived session from the database. Only archived sessions can be deleted. Active sessions must be archived first. 
-     * @summary Permanently delete a session
+     * Soft delete an archived session, allowing it to be restored within the undo window. Only archived sessions can be deleted. Active sessions must be archived first. 
+     * @summary Soft delete a session
      * @param {string} id Session ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -278,8 +314,8 @@ export interface SessionsApiInterface {
     deleteSessionRaw(requestParameters: DeleteSessionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
 
     /**
-     * Permanently delete an archived session from the database. Only archived sessions can be deleted. Active sessions must be archived first. 
-     * Permanently delete a session
+     * Soft delete an archived session, allowing it to be restored within the undo window. Only archived sessions can be deleted. Active sessions must be archived first. 
+     * Soft delete a session
      */
     deleteSession(requestParameters: DeleteSessionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
@@ -431,6 +467,22 @@ export interface SessionsApiInterface {
     listSessions(requestParameters: ListSessionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SessionsResponse>;
 
     /**
+     * Restore a previously soft-deleted session. Only works within the undo window. Session is restored to its archived state. 
+     * @summary Restore a soft-deleted session
+     * @param {string} id Session ID
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SessionsApiInterface
+     */
+    restoreSessionRaw(requestParameters: RestoreSessionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<RestoreSession200Response>>;
+
+    /**
+     * Restore a previously soft-deleted session. Only works within the undo window. Session is restored to its archived state. 
+     * Restore a soft-deleted session
+     */
+    restoreSession(requestParameters: RestoreSessionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<RestoreSession200Response>;
+
+    /**
      * Search for sessions using SQL LIKE queries across title, summary, and query fields. Only returns \"normal\" leaf sessions (not archived, not draft, not discarded, no children). Returns top sessions ordered by last_activity_at descending. Limited to 20 most recently modified sessions for performance. 
      * @summary Search sessions
      * @param {string} [query] Search query for matching against title, summary, or query fields (uses SQL LIKE)
@@ -513,7 +565,7 @@ export class SessionsApi extends runtime.BaseAPI implements SessionsApiInterface
     }
 
     /**
-     * Permanently delete multiple archived sessions in a single operation
+     * Soft delete multiple archived sessions in a single operation
      * Bulk delete sessions
      */
     async bulkDeleteSessionsRaw(requestParameters: BulkDeleteSessionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<BulkDeleteResponse>> {
@@ -545,7 +597,7 @@ export class SessionsApi extends runtime.BaseAPI implements SessionsApiInterface
     }
 
     /**
-     * Permanently delete multiple archived sessions in a single operation
+     * Soft delete multiple archived sessions in a single operation
      * Bulk delete sessions
      */
     async bulkDeleteSessions(requestParameters: BulkDeleteSessionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<BulkDeleteResponse> {
@@ -591,6 +643,47 @@ export class SessionsApi extends runtime.BaseAPI implements SessionsApiInterface
      */
     async bulkRestoreDrafts(requestParameters: BulkRestoreDraftsOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<BulkRestoreDraftsResponse> {
         const response = await this.bulkRestoreDraftsRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Restore multiple soft-deleted sessions in a single operation
+     * Bulk restore soft-deleted sessions
+     */
+    async bulkRestoreSessionsRaw(requestParameters: BulkRestoreSessionsOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<BulkRestoreSessions200Response>> {
+        if (requestParameters['bulkRestoreSessionsRequest'] == null) {
+            throw new runtime.RequiredError(
+                'bulkRestoreSessionsRequest',
+                'Required parameter "bulkRestoreSessionsRequest" was null or undefined when calling bulkRestoreSessions().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/sessions/deleted/restore`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: BulkRestoreSessionsRequestToJSON(requestParameters['bulkRestoreSessionsRequest']),
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => BulkRestoreSessions200ResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * Restore multiple soft-deleted sessions in a single operation
+     * Bulk restore soft-deleted sessions
+     */
+    async bulkRestoreSessions(requestParameters: BulkRestoreSessionsOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<BulkRestoreSessions200Response> {
+        const response = await this.bulkRestoreSessionsRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
@@ -723,8 +816,8 @@ export class SessionsApi extends runtime.BaseAPI implements SessionsApiInterface
     }
 
     /**
-     * Permanently delete an archived session from the database. Only archived sessions can be deleted. Active sessions must be archived first. 
-     * Permanently delete a session
+     * Soft delete an archived session, allowing it to be restored within the undo window. Only archived sessions can be deleted. Active sessions must be archived first. 
+     * Soft delete a session
      */
     async deleteSessionRaw(requestParameters: DeleteSessionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
         if (requestParameters['id'] == null) {
@@ -753,8 +846,8 @@ export class SessionsApi extends runtime.BaseAPI implements SessionsApiInterface
     }
 
     /**
-     * Permanently delete an archived session from the database. Only archived sessions can be deleted. Active sessions must be archived first. 
-     * Permanently delete a session
+     * Soft delete an archived session, allowing it to be restored within the undo window. Only archived sessions can be deleted. Active sessions must be archived first. 
+     * Soft delete a session
      */
     async deleteSession(requestParameters: DeleteSessionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.deleteSessionRaw(requestParameters, initOverrides);
@@ -1120,6 +1213,45 @@ export class SessionsApi extends runtime.BaseAPI implements SessionsApiInterface
      */
     async listSessions(requestParameters: ListSessionsRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SessionsResponse> {
         const response = await this.listSessionsRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Restore a previously soft-deleted session. Only works within the undo window. Session is restored to its archived state. 
+     * Restore a soft-deleted session
+     */
+    async restoreSessionRaw(requestParameters: RestoreSessionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<RestoreSession200Response>> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling restoreSession().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/sessions/{id}/restore`;
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => RestoreSession200ResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * Restore a previously soft-deleted session. Only works within the undo window. Session is restored to its archived state. 
+     * Restore a soft-deleted session
+     */
+    async restoreSession(requestParameters: RestoreSessionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<RestoreSession200Response> {
+        const response = await this.restoreSessionRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
