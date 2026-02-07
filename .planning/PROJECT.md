@@ -2,7 +2,7 @@
 
 ## What This Is
 
-CodeLayer is an agentic coding tool that manages AI coding sessions (currently Claude Code) through a desktop UI. Its core strength is iterative brainstorming — looping between user and AI to refine ideas before implementation. This milestone stabilizes existing features, fixes UX inconsistencies, and begins platform expansion beyond Claude Code.
+CodeLayer is an agentic coding tool that manages AI coding sessions (currently Claude Code) through a desktop UI. Its core strength is iterative brainstorming — looping between user and AI to refine ideas before implementation. v1.0 shipped reliability fixes and UX consistency improvements that make the brainstorming loop smooth and predictable.
 
 ## Core Value
 
@@ -12,25 +12,25 @@ The brainstorming loop — users can iterate on ideas with AI across multiple ro
 
 ### Validated
 
-- ✓ Session lifecycle management (create, monitor, complete Claude Code sessions) — existing
-- ✓ Conversation tracking with messages, tool calls, and tool results — existing
-- ✓ Human-in-the-loop approvals (approve/deny tool execution) — existing
-- ✓ Desktop UI via Tauri + React with keyboard shortcuts — existing
-- ✓ CLI/MCP integration via hlyr for Claude Code — existing
-- ✓ SQLite persistence with event-driven state sync — existing
-- ✓ Session grouping by directory — existing
-- ✓ OpenRouter model support (nightly) — existing
-- ✓ Theme support (dark/light mode) — existing
-- ✓ Rich markdown rendering in conversations — existing
-- ✓ Session archiving — existing
+- Session lifecycle management (create, monitor, complete Claude Code sessions) — existing
+- Conversation tracking with messages, tool calls, and tool results — existing
+- Human-in-the-loop approvals (approve/deny tool execution) — existing
+- Desktop UI via Tauri + React with keyboard shortcuts — existing
+- CLI/MCP integration via hlyr for Claude Code — existing
+- SQLite persistence with event-driven state sync — existing
+- Session grouping by directory — existing
+- OpenRouter model support (nightly) — existing
+- Theme support (dark/light mode) — existing
+- Rich markdown rendering in conversations — existing
+- Session archiving — existing
+- Delete chat works reliably with soft delete, undo toast, and restore — v1.0
+- Grouped chats retain collapsed/expanded state per-session — v1.0
+- Safety delay reduced to 1 second for responsive UX — v1.0
+- Draft sessions support multiple directory selection — v1.0
+- Shared slash commands with descriptions and aggregation toggle — v1.0
 
 ### Active
 
-- [ ] Delete chat works reliably (currently fails silently in some cases)
-- [ ] Grouped chats retain collapsed/expanded state across interactions
-- [ ] Safety delay reduced from 3 seconds to 1 second
-- [ ] Draft sessions support multiple directory selection (matching existing chat behavior)
-- [ ] Shared slash commands list with brief descriptions (not directory-specific)
 - [ ] Gemini CLI as an alternative session backend (same launch/manage pattern as Claude Code)
 
 ### Out of Scope
@@ -39,14 +39,14 @@ The brainstorming loop — users can iterate on ideas with AI across multiple ro
 - Additional AI providers beyond Gemini CLI — one expansion at a time
 - Rewriting the daemon in a different language — Go is working fine
 - Cloud-hosted sessions — CodeLayer is a local tool
+- Offline mode — local-first architecture already handles this
 
 ## Context
 
-- This is a brownfield project with an established architecture (Tauri + React frontend, Go daemon, TypeScript CLI)
-- The UI has accumulated quirks from recent rapid development
-- The codebase map is at `.planning/codebase/` with full architecture, stack, and conventions documentation
-- GSD (a workflow tool) has an existing pattern for connecting to Gemini CLI that can inform the platform expansion work
-- Draft sessions currently only allow a single directory, while existing chats already support multiple — this is an inconsistency, not a new feature
+Shipped v1.0 with 2,645 lines of code across Go and TypeScript/React.
+Tech stack: Tauri + React frontend, Go daemon (hld), TypeScript CLI (hlyr).
+Initial development showed strong velocity — 7 plans across 4 phases in ~3 hours.
+Codebase map at `.planning/codebase/` with full architecture documentation.
 
 ## Constraints
 
@@ -58,9 +58,18 @@ The brainstorming loop — users can iterate on ideas with AI across multiple ro
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| Bug fixes before features | Stabilize existing UX before adding new capabilities | — Pending |
-| Gemini CLI same pattern as Claude Code | Consistent session management, simpler codebase | — Pending |
-| Shared commands over per-directory | Users want commands available everywhere, not just per-project | — Pending |
+| Bug fixes before features | Stabilize existing UX before adding new capabilities | Good — smooth foundation for feature work |
+| Gemini CLI same pattern as Claude Code | Consistent session management, simpler codebase | — Pending (next milestone) |
+| Shared commands over per-directory | Users want commands available everywhere, not just per-project | Good — aggregation mode with toggle |
+| Soft delete with deleted_at timestamp | Enables undo/restore and future TTL cleanup | Good — clean reversible deletion |
+| Pessimistic delete with 1 silent retry | Prevents premature UI removal on transient failures | Good — reliable UX |
+| 5-second undo window for delete | Balances urgency with recovery opportunity | Good — users can undo or let expire |
+| Per-session localStorage scoping | Independent state per session, no cross-contamination | Good — established reusable pattern |
+| 1-second safety delay | Balances speed with accidental keystroke protection | Good — responsive UX |
+| 60-second command cache TTL | Balances freshness with filesystem I/O performance | Good — no noticeable staleness |
+| Global commands override local | Preserves user's global preferences | Good — predictable behavior |
+| Toast position bottom-left | User preference during verification | Good |
+| SDK client over raw fetch | API consistency and type safety | Good — cleaner code |
 
 ---
-*Last updated: 2026-02-07 after initialization*
+*Last updated: 2026-02-07 after v1.0 milestone*
