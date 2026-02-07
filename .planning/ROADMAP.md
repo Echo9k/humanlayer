@@ -44,10 +44,10 @@ Plans:
   2. User expands a chat group and it stays expanded after navigating away and back
   3. User presses a potentially dangerous key and has 1 second (not 3) to cancel
   4. Group collapse/expand state persists across application restarts
-**Plans**: TBD
+**Plans**: 1 plan
 
 Plans:
-- [ ] 02-01: TBD during phase planning
+- [ ] 02-01-PLAN.md — Persist task group state + reduce safety delay (Wave 1)
 
 ### Phase 3: Multi-Directory Draft Sessions
 **Goal**: Draft session creation supports the same multi-directory selection as existing chats
@@ -85,6 +85,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Session Deletion Reliability | 3/3 | Complete | 2026-02-07 |
-| 2. UI State & Timing Polish | 0/TBD | Not started | - |
+| 2. UI State & Timing Polish | 0/1 | Not started | - |
 | 3. Multi-Directory Draft Sessions | 0/TBD | Not started | - |
 | 4. Shared Command Discovery | 0/TBD | Not started | - |
