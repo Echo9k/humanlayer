@@ -13,7 +13,7 @@ This milestone stabilizes CodeLayer's existing features through targeted bug fix
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Session Deletion Reliability** - Sessions can be deleted without silent failures
-- [ ] **Phase 2: UI State & Timing Polish** - UI remembers preferences and responds at natural speeds
+- [x] **Phase 2: UI State & Timing Polish** - UI remembers preferences and responds at natural speeds
 - [ ] **Phase 3: Multi-Directory Draft Sessions** - Draft session creation supports multiple directories
 - [ ] **Phase 4: Shared Command Discovery** - Slash commands are visible and discoverable
 
@@ -47,7 +47,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 02-01-PLAN.md — Persist task group state + reduce safety delay (Wave 1)
+- [x] 02-01-PLAN.md — Persist task group state + reduce safety delay (Wave 1)
 
 ### Phase 3: Multi-Directory Draft Sessions
 **Goal**: Draft session creation supports the same multi-directory selection as existing chats
@@ -85,6 +85,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Session Deletion Reliability | 3/3 | Complete | 2026-02-07 |
-| 2. UI State & Timing Polish | 0/1 | Not started | - |
+| 2. UI State & Timing Polish | 1/1 | Complete | 2026-02-07 |
 | 3. Multi-Directory Draft Sessions | 0/TBD | Not started | - |
 | 4. Shared Command Discovery | 0/TBD | Not started | - |
