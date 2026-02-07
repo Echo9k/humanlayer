@@ -553,14 +553,14 @@ export function ActiveSession({ session, onClose }: ActiveSessionProps) {
       if (isActiveSession && !confirmingArchive) {
         setConfirmingArchive(true)
         toast.warning('Press e again to archive active session', {
-          description: 'This session is still active. Press e again within 3 seconds to confirm.',
-          duration: 3000,
+          description: 'This session is still active. Press e again within 1 second to confirm.',
+          duration: 1000,
         })
 
         confirmingArchiveTimeoutRef.current = setTimeout(() => {
           setConfirmingArchive(false)
           confirmingArchiveTimeoutRef.current = null
-        }, 3000)
+        }, 1000)
         return
       }
 
@@ -682,14 +682,14 @@ export function ActiveSession({ session, onClose }: ActiveSessionProps) {
     if (isActiveSession && !confirmingArchive) {
       setConfirmingArchive(true)
       toast.warning('Press e again to archive active session', {
-        description: 'This session is still active. Press e again within 3 seconds to confirm.',
-        duration: 3000,
+        description: 'This session is still active. Press e again within 1 second to confirm.',
+        duration: 1000,
       })
 
       confirmingArchiveTimeoutRef.current = setTimeout(() => {
         setConfirmingArchive(false)
         confirmingArchiveTimeoutRef.current = null
-      }, 3000)
+      }, 1000)
       return
     }
 
