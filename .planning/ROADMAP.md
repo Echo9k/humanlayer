@@ -72,10 +72,11 @@ Plans:
   2. Each command shows a brief description of what it does
   3. Commands are not duplicated per directory
   4. User can access command list from any context
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 04-01: TBD during phase planning
+- [ ] 04-01-PLAN.md — Backend aggregation: optional working_dir + multi-directory discovery + caching (Wave 1)
+- [ ] 04-02-PLAN.md — Frontend: CommandsHelperModal aggregation mode + toggle (Wave 2)
 
 ## Progress
 
@@ -87,4 +88,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | 1. Session Deletion Reliability | 3/3 | Complete | 2026-02-07 |
 | 2. UI State & Timing Polish | 1/1 | Complete | 2026-02-07 |
 | 3. Multi-Directory Draft Sessions | 1/1 | Complete | 2026-02-07 |
-| 4. Shared Command Discovery | 0/TBD | Not started | - |
+| 4. Shared Command Discovery | 0/2 | Not started | - |
