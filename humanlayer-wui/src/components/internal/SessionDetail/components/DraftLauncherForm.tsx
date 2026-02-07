@@ -10,6 +10,7 @@ import { POSTHOG_EVENTS } from '@/lib/telemetry/events'
 import { SearchInput } from '@/components/FuzzySearchInput'
 import { HotkeyScopeBoundary } from '@/components/HotkeyScopeBoundary'
 import { MCPServerSelector } from '@/components/MCPServerSelector'
+import { MultiDirectoryInput } from '@/components/MultiDirectoryInput'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { HOTKEY_SCOPES } from '@/hooks/hotkeys/scopes'
@@ -508,6 +509,21 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({ session, o
     [setWorkingDirectory, handleCreateDraft, syncToDaemon],
   )
 
+  // Handle additional directories change - trigger draft creation or sync
+  const handleAdditionalDirectoriesChange = useCallback(
+    (dirs: string[]) => {
+      setAdditionalDirectories(dirs)
+      additionalDirectoriesRef.current = dirs
+
+      if (!sessionIdRef.current && dirs.length > 0) {
+        handleCreateDraft()
+      } else if (sessionIdRef.current) {
+        syncToDaemon()
+      }
+    },
+    [setAdditionalDirectories, handleCreateDraft, syncToDaemon],
+  )
+
   // Handle model/provider changes
   const handleModelChange = useCallback(
     (config: {
@@ -949,6 +965,14 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({ session, o
                   handleWorkingDirectoryChange(value)
                 }
               }}
+            />
+          </div>
+
+          <div className="mb-2">
+            <MultiDirectoryInput
+              directories={additionalDirectories}
+              onDirectoriesChange={handleAdditionalDirectoriesChange}
+              recentDirectories={recentPaths}
             />
           </div>
 

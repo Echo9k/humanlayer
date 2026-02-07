@@ -26,8 +26,6 @@ export function MultiDirectoryInput({
     const trimmedInput = pathToAdd.trim()
     if (trimmedInput && !directories.includes(trimmedInput)) {
       const newDirs = [...directories, trimmedInput]
-      console.log('Adding directory:', trimmedInput)
-      console.log('New directories list:', newDirs)
       onDirectoriesChange(newDirs)
       setCurrentInput('')
     }
@@ -35,8 +33,6 @@ export function MultiDirectoryInput({
 
   const handleRemoveDirectory = (dirToRemove: string) => {
     const newDirs = directories.filter(dir => dir !== dirToRemove)
-    console.log('Removing directory:', dirToRemove)
-    console.log('New directories list:', newDirs)
     onDirectoriesChange(newDirs)
   }
 
