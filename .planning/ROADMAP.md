@@ -14,7 +14,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Session Deletion Reliability** - Sessions can be deleted without silent failures
 - [x] **Phase 2: UI State & Timing Polish** - UI remembers preferences and responds at natural speeds
-- [ ] **Phase 3: Multi-Directory Draft Sessions** - Draft session creation supports multiple directories
+- [x] **Phase 3: Multi-Directory Draft Sessions** - Draft session creation supports multiple directories
 - [ ] **Phase 4: Shared Command Discovery** - Slash commands are visible and discoverable
 
 ## Phase Details
@@ -61,7 +61,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 03-01-PLAN.md — Integrate MultiDirectoryInput into DraftLauncherForm (Wave 1)
+- [x] 03-01-PLAN.md — Integrate MultiDirectoryInput into DraftLauncherForm (Wave 1)
 
 ### Phase 4: Shared Command Discovery
 **Goal**: Users can discover and understand available slash commands
@@ -86,5 +86,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 |-------|----------------|--------|-----------|
 | 1. Session Deletion Reliability | 3/3 | Complete | 2026-02-07 |
 | 2. UI State & Timing Polish | 1/1 | Complete | 2026-02-07 |
-| 3. Multi-Directory Draft Sessions | 0/1 | Not started | - |
+| 3. Multi-Directory Draft Sessions | 1/1 | Complete | 2026-02-07 |
 | 4. Shared Command Discovery | 0/TBD | Not started | - |
