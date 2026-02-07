@@ -3,7 +3,7 @@ import { Session, SessionStatus } from '@/lib/daemon/types'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { useHotkeys } from 'react-hotkeys-hook'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   CircleOff,
   CheckSquare,
@@ -45,7 +45,6 @@ import { SessionsEmptyState } from './SessionsEmptyState'
 import { ArchivedSessionsEmptyState } from './ArchivedSessionsEmptyState'
 import { showUndoToast } from '@/utils/undoToast'
 import { TOAST_IDS } from '@/constants/toastIds'
-import { DeleteSessionDialog } from './SessionDetail/components/DeleteSessionDialog'
 import { groupSessionsByFolder, getShortFolderName } from '@/utils/sessionGrouping'
 import { SessionSortColumn, SortDirection } from '@/lib/preferences'
 
@@ -140,14 +139,11 @@ function SessionTableInner({
     bulkSelect,
     bulkDiscardDrafts,
     deleteSession,
+    restoreSession,
     bulkDeleteSessions,
+    bulkRestoreSessions,
     updateSessionOptimistic,
   } = useStore()
-
-  // State for delete confirmation dialog
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [sessionsToDelete, setSessionsToDelete] = useState<string[]>([])
-  const [useTimedDelete, setUseTimedDelete] = useState(false)
 
   // State for collapsed folder groups (only used when groupByFolder is enabled)
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(new Set())
@@ -753,23 +749,118 @@ function SessionTableInner({
     async () => {
       logger.log('[SessionTable] delete hotkey "d>d" fired')
 
-      // Get sessions to delete
-      let sessionIds: string[] = []
+      try {
+        // Handle bulk delete
+        if (selectedSessions.size > 0) {
+          const sessionIds = Array.from(selectedSessions)
 
-      if (selectedSessions.size > 0) {
-        sessionIds = Array.from(selectedSessions)
-      } else if (focusedSession) {
-        sessionIds = [focusedSession.id]
+          // Find next session to focus
+          const nonSelectedSessions = sessions.filter(s => !sessionIds.includes(s.id))
+          const nextFocusSession = nonSelectedSessions.length > 0 ? nonSelectedSessions[0] : null
+
+          // Call deleteSession (which handles dim + backend call + retry)
+          await bulkDeleteSessions(sessionIds)
+
+          // Navigate to next session
+          if (nextFocusSession && handleFocusSession) {
+            handleFocusSession(nextFocusSession)
+          }
+
+          // Track bulk delete event
+          trackEvent(POSTHOG_EVENTS.SESSION_DELETED, { count: sessionIds.length })
+
+          // Show undo toast (5 seconds)
+          const timestamp = Date.now()
+          showUndoToast({
+            title: `Deleted ${sessionIds.length} sessions`,
+            toastId: TOAST_IDS.bulkDeleteUndo(timestamp),
+            duration: 5000, // 5-second window for delete operations
+            onUndo: async () => {
+              await bulkRestoreSessions(sessionIds)
+              await useStore.getState().refreshSessions()
+              // Focus first restored session if available
+              const restoredSessions = useStore.getState().sessions.filter(s => sessionIds.includes(s.id))
+              if (restoredSessions.length > 0 && handleFocusSession) {
+                handleFocusSession(restoredSessions[0])
+              }
+            },
+          })
+        } else if (focusedSession) {
+          // Single session delete
+          const currentSession = focusedSession
+          const currentIndex = sessions.findIndex(s => s.id === currentSession.id)
+
+          // Find next session to focus
+          let nextFocusSession = null
+          if (currentIndex > 0) {
+            nextFocusSession = sessions[currentIndex - 1]
+          } else if (currentIndex < sessions.length - 1) {
+            nextFocusSession = sessions[currentIndex + 1]
+          }
+
+          // Call deleteSession (which handles dim + backend call + retry)
+          await deleteSession(currentSession.id)
+
+          // Navigate to next session
+          if (nextFocusSession && handleFocusSession) {
+            handleFocusSession(nextFocusSession)
+          }
+
+          // Track delete event
+          trackEvent(POSTHOG_EVENTS.SESSION_DELETED, { count: 1 })
+
+          // Show undo toast (5 seconds)
+          showUndoToast({
+            title: 'Session deleted',
+            description: currentSession.title || currentSession.summary || 'Untitled session',
+            toastId: TOAST_IDS.deleteUndo(currentSession.id),
+            duration: 5000, // 5-second window for delete operations
+            onUndo: async () => {
+              await restoreSession(currentSession.id)
+              await useStore.getState().refreshSessions()
+              // Focus restored session
+              const restoredSession = useStore.getState().sessions.find(s => s.id === currentSession.id)
+              if (restoredSession && handleFocusSession) {
+                handleFocusSession(restoredSession)
+              }
+            },
+          })
+        }
+      } catch (error) {
+        // Show error toast with Retry button
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+        toast.error('Failed to delete session', {
+          description: errorMessage,
+          duration: 10000,
+          action: {
+            label: 'Retry',
+            onClick: async () => {
+              // Re-trigger the delete by calling the hotkey handler again
+              // This is a bit hacky but works for retry logic
+              if (selectedSessions.size > 0) {
+                const sessionIds = Array.from(selectedSessions)
+                try {
+                  await bulkDeleteSessions(sessionIds)
+                  toast.success(`Deleted ${sessionIds.length} sessions`)
+                } catch (retryError) {
+                  toast.error('Retry failed', {
+                    description: retryError instanceof Error ? retryError.message : 'Unknown error',
+                  })
+                }
+              } else if (focusedSession) {
+                try {
+                  await deleteSession(focusedSession.id)
+                  toast.success('Session deleted')
+                } catch (retryError) {
+                  toast.error('Retry failed', {
+                    description: retryError instanceof Error ? retryError.message : 'Unknown error',
+                  })
+                }
+              }
+            },
+          },
+        })
       }
-
-      if (sessionIds.length === 0) {
-        return
-      }
-
-      // Open confirmation dialog with timer
-      setUseTimedDelete(true)
-      setSessionsToDelete(sessionIds)
-      setDeleteDialogOpen(true)
     },
     {
       scopes: [tableScope],
@@ -779,36 +870,21 @@ function SessionTableInner({
         (focusedSession !== null || selectedSessions.size > 0),
       preventDefault: true,
     },
-    [focusedSession, sessions, selectedSessions, isInlineRenameOpen, isSessionLauncherOpen],
+    [
+      focusedSession,
+      sessions,
+      selectedSessions,
+      isInlineRenameOpen,
+      isSessionLauncherOpen,
+      deleteSession,
+      restoreSession,
+      bulkDeleteSessions,
+      bulkRestoreSessions,
+      handleFocusSession,
+      trackEvent,
+    ],
   )
 
-  // Handle delete confirmation
-  const handleDeleteConfirm = useCallback(async () => {
-    try {
-      if (sessionsToDelete.length === 1) {
-        await deleteSession(sessionsToDelete[0])
-        toast.success('Session deleted permanently')
-        trackEvent(POSTHOG_EVENTS.SESSION_DELETED, { count: 1 })
-      } else {
-        await bulkDeleteSessions(sessionsToDelete)
-        toast.success(`${sessionsToDelete.length} sessions deleted permanently`)
-        trackEvent(POSTHOG_EVENTS.SESSION_DELETED, { count: sessionsToDelete.length })
-      }
-    } catch (error) {
-      toast.error('Failed to delete session(s)', {
-        description: error instanceof Error ? error.message : 'Unknown error',
-      })
-    } finally {
-      setDeleteDialogOpen(false)
-      setSessionsToDelete([])
-    }
-  }, [sessionsToDelete, deleteSession, bulkDeleteSessions, trackEvent])
-
-  const handleDeleteCancel = useCallback(() => {
-    setDeleteDialogOpen(false)
-    setSessionsToDelete([])
-    setUseTimedDelete(false)
-  }, [])
 
   // Helper to render a session row
   const renderSessionRow = (session: Session, hideWorkingDir = false) => (
@@ -828,6 +904,7 @@ function SessionTableInner({
           ? ['border-l-[var(--terminal-accent)]', 'bg-accent/10']
           : 'border-l-transparent',
         session.archived && 'opacity-60',
+        session._isDeleting && 'opacity-50 pointer-events-none',
       )}
     >
       <TableCell
@@ -1138,13 +1215,6 @@ function SessionTableInner({
       ) : (
         <SessionsEmptyState />
       )}
-      <DeleteSessionDialog
-        open={deleteDialogOpen}
-        sessionCount={sessionsToDelete.length}
-        useTimer={useTimedDelete}
-        onConfirm={handleDeleteConfirm}
-        onCancel={handleDeleteCancel}
-      />
     </HotkeyScopeBoundary>
   )
 }

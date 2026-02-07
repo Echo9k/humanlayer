@@ -8,10 +8,11 @@ export interface UndoToastOptions {
   toastId: string
   onUndo: () => void | Promise<void>
   variant?: 'default' | 'success' | 'error' | 'warning' | 'info'
+  duration?: number // milliseconds, defaults to 10000
 }
 
 export function showUndoToast(options: UndoToastOptions) {
-  const { title, description, toastId, onUndo, variant = 'default' } = options
+  const { title, description, toastId, onUndo, variant = 'default', duration = 10000 } = options
 
   // Clear any existing success/info toasts that might cover this
   const visibleToasts = toast.getToasts ? toast.getToasts() : []
@@ -27,7 +28,7 @@ export function showUndoToast(options: UndoToastOptions) {
   return toast(title, {
     id: toastId,
     description,
-    duration: 10000, // 10 seconds before auto-dismiss
+    duration, // Use the provided duration (defaults to 10000ms)
     position: 'top-right', // Match CMD+SHIFT+J positioning
     action: (
       <CodeLayerToastButtons
@@ -105,6 +106,8 @@ export function getUndoableToasts() {
         t.id.includes('unarchive_undo') ||
         t.id.includes('bulk_archive_undo') ||
         t.id.includes('bulk_draft_delete_undo') ||
-        t.id.includes('bulk_unarchive_undo')),
+        t.id.includes('bulk_unarchive_undo') ||
+        t.id.includes('delete_undo') ||
+        t.id.includes('bulk_delete_undo')),
   )
 }
