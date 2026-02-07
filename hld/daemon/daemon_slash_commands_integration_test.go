@@ -261,19 +261,20 @@ A global command in the tmp directory.`,
 		}
 		assert.True(t, duplicateFound, "Should find duplicate_command in search results")
 
-		// Test 4: Missing working_dir parameter
+		// Test 4: Omitting working_dir triggers aggregation mode (returns global commands)
 		resp4, err := httpClient.Get(fmt.Sprintf("http://127.0.0.1:%d/api/v1/slash-commands", httpPort))
 		require.NoError(t, err)
 		defer resp4.Body.Close()
 
-		assert.Equal(t, 400, resp4.StatusCode)
+		assert.Equal(t, 200, resp4.StatusCode)
 
-		var errorResp struct {
-			Msg string `json:"msg"`
+		var aggregateResp struct {
+			Data []api.SlashCommand `json:"data"`
 		}
-		err = json.NewDecoder(resp4.Body).Decode(&errorResp)
+		err = json.NewDecoder(resp4.Body).Decode(&aggregateResp)
 		require.NoError(t, err)
-		assert.Contains(t, errorResp.Msg, "working_dir")
+		// Aggregation mode should still return global commands
+		assert.NotEmpty(t, aggregateResp.Data, "Aggregation mode should return at least global commands")
 	})
 
 	t.Run("SlashCommands with missing directories", func(t *testing.T) {
