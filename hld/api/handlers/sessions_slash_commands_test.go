@@ -33,6 +33,16 @@ func (m *MockStore) HardDeleteSession(ctx context.Context, sessionID string) err
 	return args.Error(0)
 }
 
+func (m *MockStore) SoftDeleteSession(ctx context.Context, sessionID string) error {
+	args := m.Called(ctx, sessionID)
+	return args.Error(0)
+}
+
+func (m *MockStore) RestoreSession(ctx context.Context, sessionID string) error {
+	args := m.Called(ctx, sessionID)
+	return args.Error(0)
+}
+
 func (m *MockStore) GetSession(ctx context.Context, sessionID string) (*store.Session, error) {
 	args := m.Called(ctx, sessionID)
 	if args.Get(0) == nil {

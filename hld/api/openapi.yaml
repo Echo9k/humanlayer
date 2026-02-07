@@ -382,9 +382,9 @@ paths:
   /sessions/{id}/delete:
     delete:
       operationId: deleteSession
-      summary: Permanently delete a session
+      summary: Soft delete a session
       description: |
-        Permanently delete an archived session from the database.
+        Soft delete an archived session, allowing it to be restored within the undo window.
         Only archived sessions can be deleted. Active sessions must be archived first.
       tags:
         - Sessions
@@ -392,7 +392,7 @@ paths:
         - $ref: '#/components/parameters/sessionId'
       responses:
         '204':
-          description: Session permanently deleted
+          description: Session soft deleted successfully
         '400':
           description: Session is not archived (must be archived before deletion)
           content:
@@ -404,11 +404,38 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /sessions/{id}/restore:
+    post:
+      operationId: restoreSession
+      summary: Restore a soft-deleted session
+      description: |
+        Restore a previously soft-deleted session. Only works within the undo window.
+        Session is restored to its archived state.
+      tags:
+        - Sessions
+      parameters:
+        - $ref: '#/components/parameters/sessionId'
+      responses:
+        '200':
+          description: Session restored successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Session'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /sessions/delete:
     post:
       operationId: bulkDeleteSessions
       summary: Bulk delete sessions
-      description: Permanently delete multiple archived sessions in a single operation
+      description: Soft delete multiple archived sessions in a single operation
       tags:
         - Sessions
       requestBody:
@@ -430,6 +457,82 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BulkDeleteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /sessions/deleted/restore:
+    post:
+      operationId: bulkRestoreSessions
+      summary: Bulk restore soft-deleted sessions
+      description: Restore multiple soft-deleted sessions in a single operation
+      tags:
+        - Sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [session_ids]
+              properties:
+                session_ids:
+                  type: array
+                  items:
+                    type: string
+                  description: Array of session IDs to restore
+      responses:
+        '200':
+          description: Bulk restore completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [success, restored]
+                    properties:
+                      success:
+                        type: boolean
+                        description: True if all sessions were restored
+                      restored:
+                        type: array
+                        items:
+                          type: string
+                        description: Array of successfully restored session IDs
+                      failed_sessions:
+                        type: array
+                        items:
+                          type: string
+                        description: Array of session IDs that failed to restore (omitted if empty)
+        '207':
+          description: Partial success (some sessions could not be restored)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [success, restored]
+                    properties:
+                      success:
+                        type: boolean
+                        description: False for partial success
+                      restored:
+                        type: array
+                        items:
+                          type: string
+                        description: Array of successfully restored session IDs
+                      failed_sessions:
+                        type: array
+                        items:
+                          type: string
+                        description: Array of session IDs that failed to restore
         '400':
           $ref: '#/components/responses/BadRequest'
         '500':

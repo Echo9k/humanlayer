@@ -1874,7 +1874,7 @@ func (h *SessionHandlers) SearchSessions(ctx context.Context, req api.SearchSess
 	}, nil
 }
 
-// DeleteSession permanently deletes a session
+// DeleteSession soft deletes a session
 func (h *SessionHandlers) DeleteSession(ctx context.Context, req api.DeleteSessionRequestObject) (api.DeleteSessionResponseObject, error) {
 	// Verify session exists
 	_, err := h.store.GetSession(ctx, string(req.Id))
@@ -1904,8 +1904,8 @@ func (h *SessionHandlers) DeleteSession(ctx context.Context, req api.DeleteSessi
 		}, nil
 	}
 
-	// Perform hard delete
-	err = h.store.HardDeleteSession(ctx, string(req.Id))
+	// Perform soft delete
+	err = h.store.SoftDeleteSession(ctx, string(req.Id))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			// Session was already deleted (race condition)
@@ -1933,13 +1933,10 @@ func (h *SessionHandlers) DeleteSession(ctx context.Context, req api.DeleteSessi
 		}, nil
 	}
 
-	// Cleanup session images (best effort, don't fail on error)
-	cleanupSessionImages(string(req.Id))
-
 	return api.DeleteSession204Response{}, nil
 }
 
-// BulkDeleteSessions permanently deletes multiple archived sessions
+// BulkDeleteSessions soft deletes multiple archived sessions
 func (h *SessionHandlers) BulkDeleteSessions(ctx context.Context, req api.BulkDeleteSessionsRequestObject) (api.BulkDeleteSessionsResponseObject, error) {
 	sessionIds := req.Body.SessionIds
 	if len(sessionIds) == 0 {
@@ -1974,10 +1971,10 @@ func (h *SessionHandlers) BulkDeleteSessions(ctx context.Context, req api.BulkDe
 			continue
 		}
 
-		// Perform hard delete
-		err = h.store.HardDeleteSession(ctx, sessionId)
+		// Perform soft delete
+		err = h.store.SoftDeleteSession(ctx, sessionId)
 		if err != nil {
-			slog.Error("Failed to hard delete session",
+			slog.Error("Failed to soft delete session",
 				"error", fmt.Sprintf("%v", err),
 				"session_id", sessionId,
 				"operation", "BulkDeleteSessions",
@@ -1986,8 +1983,6 @@ func (h *SessionHandlers) BulkDeleteSessions(ctx context.Context, req api.BulkDe
 			continue
 		}
 
-		// Cleanup session images (best effort)
-		cleanupSessionImages(sessionId)
 		deleted = append(deleted, sessionId)
 	}
 
@@ -2016,6 +2011,135 @@ func (h *SessionHandlers) BulkDeleteSessions(ctx context.Context, req api.BulkDe
 		}{
 			Success: success,
 			Deleted: deleted,
+			FailedSessions: func() *[]string {
+				if len(failed) > 0 {
+					return &failed
+				}
+				return nil
+			}(),
+		},
+	}, nil
+}
+
+// RestoreSession restores a soft-deleted session
+func (h *SessionHandlers) RestoreSession(ctx context.Context, req api.RestoreSessionRequestObject) (api.RestoreSessionResponseObject, error) {
+	// Attempt to restore the session
+	err := h.store.RestoreSession(ctx, string(req.Id))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			// Session not found or not soft-deleted
+			return api.RestoreSession404JSONResponse{
+				NotFoundJSONResponse: api.NotFoundJSONResponse{
+					Error: api.ErrorDetail{
+						Code:    "HLD-4020",
+						Message: "Session not found or not deleted",
+					},
+				},
+			}, nil
+		}
+		slog.Error("Failed to restore session",
+			"error", fmt.Sprintf("%v", err),
+			"session_id", req.Id,
+			"operation", "RestoreSession",
+		)
+		return api.RestoreSession500JSONResponse{
+			InternalErrorJSONResponse: api.InternalErrorJSONResponse{
+				Error: api.ErrorDetail{
+					Code:    "HLD-4021",
+					Message: fmt.Sprintf("Failed to restore session: %v", err),
+				},
+			},
+		}, nil
+	}
+
+	// Fetch the restored session
+	session, err := h.store.GetSession(ctx, string(req.Id))
+	if err != nil {
+		slog.Error("Failed to get restored session",
+			"error", fmt.Sprintf("%v", err),
+			"session_id", req.Id,
+			"operation", "RestoreSession",
+		)
+		return api.RestoreSession500JSONResponse{
+			InternalErrorJSONResponse: api.InternalErrorJSONResponse{
+				Error: api.ErrorDetail{
+					Code:    "HLD-4022",
+					Message: fmt.Sprintf("Session restored but failed to fetch: %v", err),
+				},
+			},
+		}, nil
+	}
+
+	// Map to API response
+	apiSession := h.mapper.SessionToAPI(*session)
+	return api.RestoreSession200JSONResponse{
+		Data: apiSession,
+	}, nil
+}
+
+// BulkRestoreSessions restores multiple soft-deleted sessions
+func (h *SessionHandlers) BulkRestoreSessions(ctx context.Context, req api.BulkRestoreSessionsRequestObject) (api.BulkRestoreSessionsResponseObject, error) {
+	sessionIds := req.Body.SessionIds
+	if len(sessionIds) == 0 {
+		return api.BulkRestoreSessions400JSONResponse{
+			BadRequestJSONResponse: api.BadRequestJSONResponse{
+				Error: api.ErrorDetail{
+					Code:    "HLD-4023",
+					Message: "No session IDs provided",
+				},
+			},
+		}, nil
+	}
+
+	restored := make([]string, 0)
+	failed := make([]string, 0)
+
+	for _, sessionId := range sessionIds {
+		// Attempt to restore the session
+		err := h.store.RestoreSession(ctx, sessionId)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				// Session doesn't exist or not soft-deleted
+				failed = append(failed, sessionId)
+				continue
+			}
+			slog.Error("Failed to restore session in bulk operation",
+				"error", fmt.Sprintf("%v", err),
+				"session_id", sessionId,
+				"operation", "BulkRestoreSessions",
+			)
+			failed = append(failed, sessionId)
+			continue
+		}
+
+		restored = append(restored, sessionId)
+	}
+
+	// Determine response code
+	success := len(failed) == 0
+	if len(failed) > 0 && len(restored) > 0 {
+		// Partial success
+		return api.BulkRestoreSessions207JSONResponse{
+			Data: struct {
+				FailedSessions *[]string `json:"failed_sessions,omitempty"`
+				Restored       []string  `json:"restored"`
+				Success        bool      `json:"success"`
+			}{
+				Success:        false,
+				Restored:       restored,
+				FailedSessions: &failed,
+			},
+		}, nil
+	}
+
+	return api.BulkRestoreSessions200JSONResponse{
+		Data: struct {
+			FailedSessions *[]string `json:"failed_sessions,omitempty"`
+			Restored       []string  `json:"restored"`
+			Success        bool      `json:"success"`
+		}{
+			Success:  success,
+			Restored: restored,
 			FailedSessions: func() *[]string {
 				if len(failed) > 0 {
 					return &failed
