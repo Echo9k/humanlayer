@@ -1,12 +1,27 @@
-# CodeLayer Improvement Milestone
+# CodeLayer
 
 ## What This Is
 
-CodeLayer is an agentic coding tool that manages AI coding sessions (currently Claude Code) through a desktop UI. Its core strength is iterative brainstorming — looping between user and AI to refine ideas before implementation. v1.0 shipped reliability fixes and UX consistency improvements that make the brainstorming loop smooth and predictable.
+CodeLayer is an agentic coding tool that manages AI coding sessions through a desktop UI. It supports Claude Code (and soon Gemini CLI) with a focus on keeping humans mentally aligned with what AI is building. The core flow is Research → Plan → Implement (RPI) — users review research and plans before code ships, maintaining understanding of how and why the codebase changes.
 
 ## Core Value
 
-The brainstorming loop — users can iterate on ideas with AI across multiple rounds until the concept is polished and ready to implement. Everything else supports that loop.
+Mental alignment — humans stay in control by reviewing research, plans, and implementation steps before AI ships code. The brainstorming loop and RPI flow both serve this: keeping the human's mental model in sync with the AI's work.
+
+## Current Milestone: v2.0 RPI & Beyond
+
+**Goal:** Transform CodeLayer from a session manager into an alignment tool — add Gemini CLI support, intelligent session management (search, tags, pins, notes), RPI flow with context compaction, and UX polish that makes reviewing AI work effortless.
+
+**Target features:**
+- Gemini CLI as alternative session backend
+- Session search, tags/labels, pinning, and notes
+- Richer session hover (objective + progress)
+- Context compaction button (creates new session with summary)
+- RPI flow support (Research → Plan → Implement cycle)
+- Mental alignment review UX (see prompts, plans, build logs)
+- Draft directories collapsed by default
+- Directory picker (filesystem browse button)
+- Keyboard shortcuts click-to-action
 
 ## Requirements
 
@@ -31,7 +46,18 @@ The brainstorming loop — users can iterate on ideas with AI across multiple ro
 
 ### Active
 
-- [ ] Gemini CLI as an alternative session backend (same launch/manage pattern as Claude Code)
+- [ ] Gemini CLI as alternative session backend
+- [ ] Session search across all sessions
+- [ ] Session tags/labels for categorization
+- [ ] Session pinning (favorites to top)
+- [ ] Session notes/annotations
+- [ ] Richer session hover (objective + progress)
+- [ ] Context compaction button (new session with summary)
+- [ ] RPI flow support (Research → Plan → Implement)
+- [ ] Mental alignment review UX (plans, prompts, build logs)
+- [ ] Draft directories collapsed by default
+- [ ] Directory picker button (filesystem browse)
+- [ ] Keyboard shortcuts click-to-action
 
 ### Out of Scope
 
@@ -39,7 +65,6 @@ The brainstorming loop — users can iterate on ideas with AI across multiple ro
 - Additional AI providers beyond Gemini CLI — one expansion at a time
 - Rewriting the daemon in a different language — Go is working fine
 - Cloud-hosted sessions — CodeLayer is a local tool
-- Offline mode — local-first architecture already handles this
 
 ## Context
 
@@ -47,6 +72,7 @@ Shipped v1.0 with 2,645 lines of code across Go and TypeScript/React.
 Tech stack: Tauri + React frontend, Go daemon (hld), TypeScript CLI (hlyr).
 Initial development showed strong velocity — 7 plans across 4 phases in ~3 hours.
 Codebase map at `.planning/codebase/` with full architecture documentation.
+v2.0 vision: CodeLayer evolves from session manager to alignment tool. Inspired by Dex Horthy's RPI flow — "frequent intentional compaction" keeps context windows small (~40% capacity) and humans mentally aligned with AI work. The most important function is ensuring reviewers understand *how* and *why* the codebase is changing, not just *what* changed.
 
 ## Constraints
 
@@ -72,4 +98,4 @@ Codebase map at `.planning/codebase/` with full architecture documentation.
 | SDK client over raw fetch | API consistency and type safety | Good — cleaner code |
 
 ---
-*Last updated: 2026-02-07 after v1.0 milestone*
+*Last updated: 2026-02-07 after v2.0 milestone started*

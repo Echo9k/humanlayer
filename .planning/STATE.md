@@ -4,17 +4,15 @@
 
 See: .planning/PROJECT.md (updated 2026-02-07)
 
-**Core value:** The brainstorming loop — users can iterate on ideas with AI across multiple rounds until the concept is polished and ready to implement.
-**Current focus:** Planning next milestone
+**Core value:** Mental alignment — humans stay in control by reviewing research, plans, and implementation steps before AI ships code.
+**Current focus:** Defining requirements for v2.0 RPI & Beyond
 
 ## Current Position
 
-Phase: Next milestone not yet started
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-02-07 — v1.0 milestone complete
-
-Progress: [█████████████████] 100% (v1.0 shipped)
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-02-07 — Milestone v2.0 started
 
 ## Accumulated Context
 
@@ -33,9 +31,10 @@ None — all v1.0 blockers resolved.
 
 ## Session Continuity
 
-Last session: 2026-02-07 (v1.0 milestone completion)
-Stopped at: Milestone archived, ready for next milestone
-Resume with: /gsd:new-milestone
+Last session: 2026-02-07 (v2.0 milestone initialization)
+Stopped at: Defining requirements
+Resume with: Continue new-milestone workflow
 
 ---
 *v1.0 milestone complete: 4 phases, 7 plans, 14 tasks shipped*
+*v2.0 milestone started: 2026-02-07*
