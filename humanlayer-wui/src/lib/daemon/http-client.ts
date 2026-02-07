@@ -450,6 +450,21 @@ export class HTTPDaemonClient implements IDaemonClient {
     return { success: true }
   }
 
+  async restoreSession(sessionId: string): Promise<{ success: boolean }> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/restore`, {
+      method: 'POST',
+      headers: getDefaultHeaders(),
+    })
+
+    if (!response.ok) {
+      throw new Error(`Failed to restore session: ${response.statusText}`)
+    }
+
+    return { success: true }
+  }
+
   async bulkDeleteSessions(
     sessionIds: string[],
   ): Promise<{ success: boolean; deleted: string[]; failed_sessions?: string[] }> {
@@ -459,6 +474,34 @@ export class HTTPDaemonClient implements IDaemonClient {
       success: !result.failedSessions || result.failedSessions.length === 0,
       deleted: result.deleted,
       failed_sessions: result.failedSessions,
+    }
+  }
+
+  async bulkRestoreSessions(sessionIds: string[]): Promise<{
+    success: boolean
+    restored: string[]
+    failed_sessions?: string[]
+  }> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/sessions/deleted/restore`, {
+      method: 'POST',
+      headers: {
+        ...getDefaultHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ session_ids: sessionIds }),
+    })
+
+    if (!response.ok) {
+      throw new Error(`Failed to bulk restore sessions: ${response.statusText}`)
+    }
+
+    const result = await response.json()
+    return {
+      success: !result.failed_sessions || result.failed_sessions.length === 0,
+      restored: result.restored || [],
+      failed_sessions: result.failed_sessions,
     }
   }
 

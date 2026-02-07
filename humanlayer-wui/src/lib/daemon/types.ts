@@ -44,6 +44,7 @@ export type { Approval, Agent } from '@humanlayer/hld-sdk'
 // Extend SDK Session type with WUI-specific properties
 export interface Session extends SDKSession {
   additionalDirectories?: string[]
+  _isDeleting?: boolean // Runtime flag for pessimistic delete UI state
 }
 
 // Export SDK ConversationEvent type directly

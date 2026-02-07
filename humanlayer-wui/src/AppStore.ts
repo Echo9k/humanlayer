@@ -53,7 +53,9 @@ interface StoreState {
   removeSession: (sessionId: string) => void
   bulkDiscardDrafts: (sessionIds: string[]) => Promise<void>
   deleteSession: (sessionId: string) => Promise<void>
+  restoreSession: (sessionId: string) => Promise<void>
   bulkDeleteSessions: (sessionIds: string[]) => Promise<void>
+  bulkRestoreSessions: (sessionIds: string[]) => Promise<void>
   bulkSetBypassPermissions: (
     sessionIds: string[],
     enabled: boolean,
@@ -591,33 +593,111 @@ export const useStore = create<StoreState>((set, get) => {
       }
     },
     deleteSession: async (sessionId: string) => {
+      // 1. Mark as deleting (visual loading state)
+      set(state => ({
+        sessions: state.sessions.map(s =>
+          s.id === sessionId ? { ...s, _isDeleting: true } : s
+        ),
+      }))
+
       try {
-        await daemonClient.deleteSession(sessionId)
-        // Remove from local state
+        // 2. Attempt with 1 silent retry
+        let lastError: Error | null = null
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            await daemonClient.deleteSession(sessionId)
+            lastError = null
+            break
+          } catch (error) {
+            lastError = error as Error
+            if (attempt === 0) {
+              await new Promise(resolve => setTimeout(resolve, 500))
+            }
+          }
+        }
+
+        if (lastError) {
+          throw lastError
+        }
+
+        // 3. Remove from local state on success
         get().removeSession(sessionId)
-        // Refresh sessions to update the view
-        await get().refreshSessions()
       } catch (error) {
+        // 4. Clear deleting state on failure
+        set(state => ({
+          sessions: state.sessions.map(s =>
+            s.id === sessionId ? { ...s, _isDeleting: false } : s
+          ),
+        }))
         logger.error('Failed to delete session:', error)
         throw error
       }
     },
-    bulkDeleteSessions: async (sessionIds: string[]) => {
+    restoreSession: async (sessionId: string) => {
       try {
-        const response = await daemonClient.bulkDeleteSessions(sessionIds)
-        if (!response.success) {
-          logger.error('Failed to delete some sessions:', response.failed_sessions)
+        await daemonClient.restoreSession(sessionId)
+        await get().refreshSessions()
+      } catch (error) {
+        logger.error('Failed to restore session:', error)
+        throw error
+      }
+    },
+    bulkDeleteSessions: async (sessionIds: string[]) => {
+      // 1. Mark all as deleting (visual loading state)
+      set(state => ({
+        sessions: state.sessions.map(s =>
+          sessionIds.includes(s.id) ? { ...s, _isDeleting: true } : s
+        ),
+      }))
+
+      try {
+        // 2. Attempt with 1 silent retry
+        let lastError: Error | null = null
+        let response
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            response = await daemonClient.bulkDeleteSessions(sessionIds)
+            lastError = null
+            break
+          } catch (error) {
+            lastError = error as Error
+            if (attempt === 0) {
+              await new Promise(resolve => setTimeout(resolve, 500))
+            }
+          }
         }
-        // Remove deleted sessions from local state
-        ;(response.deleted || []).forEach(sessionId => {
+
+        if (lastError) {
+          throw lastError
+        }
+
+        if (!response!.success) {
+          logger.error('Failed to delete some sessions:', response!.failed_sessions)
+        }
+
+        // 3. Remove deleted sessions from local state on success
+        ;(response!.deleted || []).forEach(sessionId => {
           get().removeSession(sessionId)
         })
         // Clear selection after bulk operation
         get().clearSelection()
-        // Refresh sessions to update the view
+      } catch (error) {
+        // 4. Clear deleting state on failure
+        set(state => ({
+          sessions: state.sessions.map(s =>
+            sessionIds.includes(s.id) ? { ...s, _isDeleting: false } : s
+          ),
+        }))
+        logger.error('Failed to bulk delete sessions:', error)
+        throw error
+      }
+    },
+    bulkRestoreSessions: async (sessionIds: string[]) => {
+      try {
+        await daemonClient.bulkRestoreSessions(sessionIds)
         await get().refreshSessions()
       } catch (error) {
-        logger.error('Failed to bulk delete sessions:', error)
+        logger.error('Failed to bulk restore sessions:', error)
         throw error
       }
     },
