@@ -176,6 +176,23 @@ export class HLDClient {
         };
     }
 
+    // Restore a soft-deleted session
+    async restoreSession(id: string): Promise<Session> {
+        const response = await this.sessionsApi.restoreSession({ id });
+        return response.data;
+    }
+
+    // Bulk restore soft-deleted sessions
+    async bulkRestoreSessions(sessionIds: string[]): Promise<{ restored: string[]; failedSessions?: string[] }> {
+        const response = await this.sessionsApi.bulkRestoreSessions({
+            bulkRestoreSessionsRequest: { sessionIds }
+        });
+        return {
+            restored: response.data.restored || [],
+            failedSessions: response.data.failedSessions
+        };
+    }
+
     // Bulk restore drafts
     async bulkRestoreDrafts(params: { session_ids: string[] }): Promise<{ success: boolean; failed_sessions?: string[] }> {
         const response = await this.sessionsApi.bulkRestoreDrafts({
