@@ -140,7 +140,7 @@ export function ActiveSession({ session, onClose }: ActiveSessionProps) {
   const { events } = useConversation(session.id)
 
   // Use task grouping
-  const { hasSubTasks, expandedTasks, toggleTaskGroup } = useTaskGrouping(events)
+  const { hasSubTasks, expandedTasks, toggleTaskGroup } = useTaskGrouping(events, session.id)
 
   // Use navigation hook
   const navigation = useSessionNavigation({

@@ -6,6 +6,7 @@ export const NORMAL_GROUP_BY_FOLDER_KEY = 'normal-group-by-folder'
 export const DRAFTS_GROUP_BY_FOLDER_KEY = 'drafts-group-by-folder'
 export const SESSION_SORT_COLUMN_KEY = 'session-sort-column'
 export const SESSION_SORT_DIRECTION_KEY = 'session-sort-direction'
+export const TASK_GROUP_EXPANDED_KEY = 'task-group-expanded'
 
 // Sort column types
 export type SessionSortColumn =
@@ -133,4 +134,26 @@ export const getSessionSortDirection = (): SortDirection => {
 
 export const setSessionSortDirection = (value: SortDirection): void => {
   localStorage.setItem(SESSION_SORT_DIRECTION_KEY, value)
+}
+
+// Task group expansion helper functions
+export const getTaskGroupExpandedPreference = (sessionId: string): Set<string> => {
+  try {
+    const stored = localStorage.getItem(`${TASK_GROUP_EXPANDED_KEY}-${sessionId}`)
+    if (stored) {
+      const parsed = JSON.parse(stored)
+      return new Set(Array.isArray(parsed) ? parsed : [])
+    }
+  } catch (error) {
+    console.error('Error reading task group state:', error)
+  }
+  return new Set()
+}
+
+export const setTaskGroupExpandedPreference = (sessionId: string, expandedTasks: Set<string>): void => {
+  try {
+    localStorage.setItem(`${TASK_GROUP_EXPANDED_KEY}-${sessionId}`, JSON.stringify([...expandedTasks]))
+  } catch (error) {
+    console.error('Error saving task group state:', error)
+  }
 }

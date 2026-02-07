@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { ConversationEvent, ConversationEventType, ApprovalStatus } from '@/lib/daemon/types'
+import { getTaskGroupExpandedPreference, setTaskGroupExpandedPreference } from '@/lib/preferences'
 
 export interface TaskEventGroup {
   parentTask: ConversationEvent
@@ -63,15 +64,31 @@ function buildTaskGroups(events: ConversationEvent[]): {
   return { taskGroups, rootEvents, hasSubTasks: true }
 }
 
-export function useTaskGrouping(events: ConversationEvent[]) {
-  // Track expansion state
-  const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set())
+export function useTaskGrouping(events: ConversationEvent[], sessionId?: string) {
+  // Track expansion state - initialize from localStorage if sessionId provided
+  const [expandedTasks, setExpandedTasks] = useState<Set<string>>(() =>
+    sessionId ? getTaskGroupExpandedPreference(sessionId) : new Set()
+  )
 
   // Track previous expansion state for approval flow
   const [preApprovalExpanded, setPreApprovalExpanded] = useState<Set<string> | null>(null)
 
   // Process events into display structure (memoized for performance)
   const { taskGroups, rootEvents, hasSubTasks } = useMemo(() => buildTaskGroups(events), [events])
+
+  // Reset expanded tasks when sessionId changes
+  useEffect(() => {
+    if (sessionId) {
+      setExpandedTasks(getTaskGroupExpandedPreference(sessionId))
+    }
+  }, [sessionId])
+
+  // Save expanded tasks to localStorage when they change
+  useEffect(() => {
+    if (sessionId) {
+      setTaskGroupExpandedPreference(sessionId, expandedTasks)
+    }
+  }, [sessionId, expandedTasks])
 
   // Auto-expand tasks with pending approvals
   useEffect(() => {

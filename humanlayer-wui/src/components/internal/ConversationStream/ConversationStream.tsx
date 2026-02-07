@@ -71,7 +71,7 @@ export function ConversationStream({
   const toolResultsByKey = keyBy(toolResults, 'toolResultForId')
 
   // Use task grouping hook - use props if provided, otherwise use local hook
-  const localTaskGrouping = useTaskGrouping(filteredEvents)
+  const localTaskGrouping = useTaskGrouping(filteredEvents, sessionId)
   const { taskGroups, rootEvents, hasSubTasks } = localTaskGrouping
   const actualExpandedTasks = expandedTasks ?? localTaskGrouping.expandedTasks
   const actualToggleTaskGroup = toggleTaskGroup ?? localTaskGrouping.toggleTaskGroup
