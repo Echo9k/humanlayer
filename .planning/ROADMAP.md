@@ -58,10 +58,10 @@ Plans:
   2. Selected directories appear in the draft session form
   3. Draft sessions with multiple directories work identically to existing multi-dir sessions
   4. Directory selection UI matches existing chat behavior
-**Plans**: TBD
+**Plans**: 1 plan
 
 Plans:
-- [ ] 03-01: TBD during phase planning
+- [ ] 03-01-PLAN.md — Integrate MultiDirectoryInput into DraftLauncherForm (Wave 1)
 
 ### Phase 4: Shared Command Discovery
 **Goal**: Users can discover and understand available slash commands
@@ -86,5 +86,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 |-------|----------------|--------|-----------|
 | 1. Session Deletion Reliability | 3/3 | Complete | 2026-02-07 |
 | 2. UI State & Timing Polish | 1/1 | Complete | 2026-02-07 |
-| 3. Multi-Directory Draft Sessions | 0/TBD | Not started | - |
+| 3. Multi-Directory Draft Sessions | 0/1 | Not started | - |
 | 4. Shared Command Discovery | 0/TBD | Not started | - |
