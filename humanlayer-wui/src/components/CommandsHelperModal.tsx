@@ -37,35 +37,55 @@ export function CommandsHelperModal({ open, onOpenChange }: CommandsHelperModalP
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [currentWorkingDir, setCurrentWorkingDir] = useState<string | null>(null)
+  const [showAllCommands, setShowAllCommands] = useState<boolean>(() => {
+    const stored = localStorage.getItem('commands-helper-show-all')
+    return stored !== null ? stored === 'true' : true // Default: show all
+  })
   const activeSessionDetail = useStore(state => state.activeSessionDetail)
   const responseEditor = useStore(state => state.responseEditor)
   const { trackEvent } = usePostHogTracking()
   const { paths: recentPaths } = useRecentPaths(1)
 
+  // Handle toggle between "all" and "current" modes
+  const handleToggle = useCallback((showAll: boolean) => {
+    setShowAllCommands(showAll)
+    localStorage.setItem('commands-helper-show-all', String(showAll))
+  }, [])
+
   // Fetch commands when modal opens
   useEffect(() => {
     if (!open) return
 
-    // Try active session first, then fall back to most recent path
-    const workingDir = activeSessionDetail?.session?.workingDir || recentPaths[0]?.path
-
-    if (!workingDir) {
-      setCommands([])
-      setCurrentWorkingDir(null)
-      setError('No working directory available. Open a session or use a recent project.')
-      return
-    }
-
-    setCurrentWorkingDir(workingDir)
     const fetchCommands = async () => {
       setIsLoading(true)
       setError(null)
       try {
-        const response = await daemonClient.getSlashCommands({
-          workingDir,
-          query: '/',
-        })
-        setCommands(response.data || [])
+        if (showAllCommands) {
+          // Aggregation mode: fetch commands from all recent directories
+          setCurrentWorkingDir('All recent projects')
+          const response = await daemonClient.getSlashCommands({
+            query: '/',
+            // No workingDir - triggers backend aggregation
+          })
+          setCommands(response.data || [])
+        } else {
+          // Single-directory mode: use active session or most recent path
+          const workingDir = activeSessionDetail?.session?.workingDir || recentPaths[0]?.path
+
+          if (!workingDir) {
+            setCommands([])
+            setCurrentWorkingDir(null)
+            setError('No working directory available. Open a session or use a recent project.')
+            return
+          }
+
+          setCurrentWorkingDir(workingDir)
+          const response = await daemonClient.getSlashCommands({
+            workingDir,
+            query: '/',
+          })
+          setCommands(response.data || [])
+        }
       } catch (err) {
         logger.error('Failed to fetch commands for helper:', err)
         setError('Failed to load commands')
@@ -76,7 +96,7 @@ export function CommandsHelperModal({ open, onOpenChange }: CommandsHelperModalP
     }
 
     fetchCommands()
-  }, [open, activeSessionDetail?.session?.workingDir, recentPaths])
+  }, [open, showAllCommands, activeSessionDetail?.session?.workingDir, recentPaths])
 
   // Handle command selection - insert into editor
   const handleCommandSelect = useCallback(
@@ -204,14 +224,42 @@ export function CommandsHelperModal({ open, onOpenChange }: CommandsHelperModalP
                   </div>
                   {currentWorkingDir && (
                     <p className="text-xs text-muted-foreground truncate max-w-[400px]">
-                      {currentWorkingDir}
+                      {currentWorkingDir === 'All recent projects'
+                        ? 'Showing commands from all recent directories'
+                        : currentWorkingDir}
                     </p>
                   )}
                 </div>
-                <DialogPrimitive.Close className="rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
-                  <X className="h-4 w-4" />
-                  <span className="sr-only">Close</span>
-                </DialogPrimitive.Close>
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1 rounded-md border p-0.5 text-xs">
+                    <button
+                      className={cn(
+                        'rounded px-2 py-1 transition-colors',
+                        showAllCommands
+                          ? 'bg-primary text-primary-foreground'
+                          : 'text-muted-foreground hover:text-foreground',
+                      )}
+                      onClick={() => handleToggle(true)}
+                    >
+                      All projects
+                    </button>
+                    <button
+                      className={cn(
+                        'rounded px-2 py-1 transition-colors',
+                        !showAllCommands
+                          ? 'bg-primary text-primary-foreground'
+                          : 'text-muted-foreground hover:text-foreground',
+                      )}
+                      onClick={() => handleToggle(false)}
+                    >
+                      Current only
+                    </button>
+                  </div>
+                  <DialogPrimitive.Close className="rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
+                    <X className="h-4 w-4" />
+                    <span className="sr-only">Close</span>
+                  </DialogPrimitive.Close>
+                </div>
               </div>
 
               {/* Command list */}
@@ -227,7 +275,11 @@ export function CommandsHelperModal({ open, onOpenChange }: CommandsHelperModalP
                     <div className="py-6 text-center text-sm text-muted-foreground">{error}</div>
                   )}
                   {!isLoading && !error && commands.length === 0 && (
-                    <CommandEmpty>No commands found in this project.</CommandEmpty>
+                    <CommandEmpty>
+                      {showAllCommands
+                        ? 'No commands found across recent projects.'
+                        : 'No commands found in this project.'}
+                    </CommandEmpty>
                   )}
                   {!isLoading &&
                     !error &&

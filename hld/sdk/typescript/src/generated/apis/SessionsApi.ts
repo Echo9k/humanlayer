@@ -147,7 +147,7 @@ export interface GetSessionSnapshotsRequest {
 }
 
 export interface GetSlashCommandsRequest {
-    workingDir: string;
+    workingDir?: string;
     query?: string;
 }
 
@@ -386,7 +386,7 @@ export interface SessionsApiInterface {
     /**
      * Retrieve slash commands available in the specified working directory
      * @summary Get available slash commands
-     * @param {string} workingDir Working directory to search for commands
+     * @param {string} [workingDir] Working directory to search for commands. When omitted, aggregates commands from recent directories.
      * @param {string} [query] Fuzzy search query
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -1010,13 +1010,6 @@ export class SessionsApi extends runtime.BaseAPI implements SessionsApiInterface
      * Get available slash commands
      */
     async getSlashCommandsRaw(requestParameters: GetSlashCommandsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SlashCommandsResponse>> {
-        if (requestParameters['workingDir'] == null) {
-            throw new runtime.RequiredError(
-                'workingDir',
-                'Required parameter "workingDir" was null or undefined when calling getSlashCommands().'
-            );
-        }
-
         const queryParameters: any = {};
 
         if (requestParameters['workingDir'] != null) {
@@ -1046,7 +1039,7 @@ export class SessionsApi extends runtime.BaseAPI implements SessionsApiInterface
      * Retrieve slash commands available in the specified working directory
      * Get available slash commands
      */
-    async getSlashCommands(requestParameters: GetSlashCommandsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SlashCommandsResponse> {
+    async getSlashCommands(requestParameters: GetSlashCommandsRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SlashCommandsResponse> {
         const response = await this.getSlashCommandsRaw(requestParameters, initOverrides);
         return await response.value();
     }
