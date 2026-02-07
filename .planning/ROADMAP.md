@@ -75,7 +75,7 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 04-01-PLAN.md — Backend aggregation: optional working_dir + multi-directory discovery + caching (Wave 1)
+- [x] 04-01-PLAN.md — Backend aggregation: optional working_dir + multi-directory discovery + caching (Wave 1)
 - [ ] 04-02-PLAN.md — Frontend: CommandsHelperModal aggregation mode + toggle (Wave 2)
 
 ## Progress
@@ -88,4 +88,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | 1. Session Deletion Reliability | 3/3 | Complete | 2026-02-07 |
 | 2. UI State & Timing Polish | 1/1 | Complete | 2026-02-07 |
 | 3. Multi-Directory Draft Sessions | 1/1 | Complete | 2026-02-07 |
-| 4. Shared Command Discovery | 0/2 | Not started | - |
+| 4. Shared Command Discovery | 1/2 | In progress | - |
