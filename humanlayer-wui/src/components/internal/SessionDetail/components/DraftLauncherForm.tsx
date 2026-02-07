@@ -27,10 +27,11 @@ import { DraftLauncherInput } from './DraftLauncherInput'
 interface DraftLauncherFormProps {
   session: Session | null
   onSessionUpdated?: () => void
+  inheritWorkingDir?: string | null // Working directory inherited from the session that was active when Ctrl+N was pressed
   //onCreateDraft?: () => Promise<Session | null | undefined>
 }
 
-export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({ session, onSessionUpdated }) => {
+export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({ session, onSessionUpdated, inheritWorkingDir }) => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const titleInputRef = useRef<HTMLInputElement>(null)
@@ -47,15 +48,21 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({ session, o
 
   // Refs for mutable values to avoid re-render issues
   const titleRef = useRef(title)
-  const workingDirectoryRef = useRef(session?.workingDir ?? '')
+  const workingDirectoryRef = useRef(session?.workingDir ?? inheritWorkingDir ?? '')
+  const additionalDirectoriesRef = useRef<string[]>(session?.additionalDirectories ?? [])
   const sessionIdRef = useRef<string | null>(null)
   const draftCreatingRef = useRef(false)
   const mcpConfigRef = useRef<MCPConfig | undefined>(undefined)
 
   // Local Storage State
+  // Priority: session's workingDir > inherited from previous session > localStorage
   const [workingDirectory, setWorkingDirectory] = useLocalStorage(
     'draft-working-directory',
-    session?.workingDir ?? '',
+    session?.workingDir ?? inheritWorkingDir ?? '',
+  )
+  const [additionalDirectories, setAdditionalDirectories] = useLocalStorage<string[]>(
+    'draft-additional-directories',
+    session?.additionalDirectories ?? [],
   )
   const [
     defaultAutoAcceptEditsSetting,
@@ -134,6 +141,30 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({ session, o
   useEffect(() => {
     workingDirectoryRef.current = workingDirectory
   }, [workingDirectory])
+
+  useEffect(() => {
+    additionalDirectoriesRef.current = additionalDirectories
+  }, [additionalDirectories])
+
+  // Sync working directory from session or inherited value when loading
+  // This overrides the stale localStorage value with the correct value
+  useEffect(() => {
+    if (session?.workingDir) {
+      // Existing draft: use session's working directory
+      setWorkingDirectory(session.workingDir)
+      workingDirectoryRef.current = session.workingDir
+    } else if (inheritWorkingDir) {
+      // New draft created from another session: use inherited working directory
+      setWorkingDirectory(inheritWorkingDir)
+      workingDirectoryRef.current = inheritWorkingDir
+    }
+
+    // Also sync additional directories from session
+    if (session?.additionalDirectories) {
+      setAdditionalDirectories(session.additionalDirectories)
+      additionalDirectoriesRef.current = session.additionalDirectories
+    }
+  }, [session?.id, inheritWorkingDir]) // Run when session ID or inherited dir changes
 
   useEffect(() => {
     sessionIdRef.current = sessionId
@@ -298,6 +329,7 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({ session, o
       await daemonClient.updateSession(currentSessionId, {
         title: titleRef.current,
         workingDir: workingDirectoryRef.current,
+        additionalDirectories: additionalDirectoriesRef.current,
         autoAcceptEdits: defaultAutoAcceptEditsSetting,
         dangerouslySkipPermissions: defaultDangerouslyBypassPermissionsSetting,
         editorState: editorStateJson,
@@ -345,6 +377,7 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({ session, o
     sessionId,
     title,
     workingDirectory,
+    additionalDirectories,
     defaultAutoAcceptEditsSetting,
     defaultDangerouslyBypassPermissionsSetting,
     model,
@@ -558,6 +591,7 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({ session, o
 
         // Prepare update payload with all necessary settings
         const updatePayload: any = {
+          additionalDirectories: additionalDirectoriesRef.current,
           autoAcceptEdits: settings.autoAcceptEdits,
           dangerouslySkipPermissions: settings.dangerouslySkipPermissions,
           dangerouslySkipPermissionsTimeoutMs: savedBypassTimeout
@@ -604,6 +638,7 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({ session, o
         // Clear the input after successful launch
         storeState.responseEditor?.commands.setContent('')
         localStorage.removeItem(`response-input.${sessionId}`)
+        localStorage.removeItem('draft-additional-directories')
 
         // Refresh sessions to update the session list, set view mode to 'normal'
         await storeState.refreshSessions()
