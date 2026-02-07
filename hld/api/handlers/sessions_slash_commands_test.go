@@ -220,6 +220,11 @@ func (m *MockStore) Close() error {
 func TestGetSlashCommands(t *testing.T) {
 	ctx := context.Background()
 
+	// Clear command cache before test
+	commandCacheMu.Lock()
+	commandCache = make(map[string]commandCacheEntry)
+	commandCacheMu.Unlock()
+
 	// Create a temporary directory for test commands
 	tempDir := t.TempDir()
 	commandsDir := filepath.Join(tempDir, ".claude", "commands")
@@ -329,7 +334,7 @@ func TestGetSlashCommands(t *testing.T) {
 
 			req := api.GetSlashCommandsRequestObject{
 				Params: api.GetSlashCommandsParams{
-					WorkingDir: tempDir,
+					WorkingDir: &tempDir,
 					Query:      queryPtr,
 				},
 			}
@@ -359,7 +364,7 @@ func TestGetSlashCommands(t *testing.T) {
 
 		req := api.GetSlashCommandsRequestObject{
 			Params: api.GetSlashCommandsParams{
-				WorkingDir: emptyDir,
+				WorkingDir: &emptyDir,
 			},
 		}
 
@@ -377,6 +382,11 @@ func TestGetSlashCommands(t *testing.T) {
 
 func TestGetSlashCommandsWithGlobalCommands(t *testing.T) {
 	ctx := context.Background()
+
+	// Clear command cache before test
+	commandCacheMu.Lock()
+	commandCache = make(map[string]commandCacheEntry)
+	commandCacheMu.Unlock()
 
 	// Create temporary directories for local and global commands
 	tempDir := t.TempDir()
@@ -504,7 +514,7 @@ func TestGetSlashCommandsWithGlobalCommands(t *testing.T) {
 
 			req := api.GetSlashCommandsRequestObject{
 				Params: api.GetSlashCommandsParams{
-					WorkingDir: tempDir,
+					WorkingDir: &tempDir,
 					Query:      queryPtr,
 				},
 			}
@@ -538,6 +548,11 @@ func TestGetSlashCommandsWithGlobalCommands(t *testing.T) {
 
 func TestGetSlashCommandsGlobalOverridesLocal(t *testing.T) {
 	ctx := context.Background()
+
+	// Clear command cache before test
+	commandCacheMu.Lock()
+	commandCache = make(map[string]commandCacheEntry)
+	commandCacheMu.Unlock()
 
 	// Create temporary directories for local and global commands
 	tempDir := t.TempDir()
@@ -588,7 +603,7 @@ func TestGetSlashCommandsGlobalOverridesLocal(t *testing.T) {
 
 	req := api.GetSlashCommandsRequestObject{
 		Params: api.GetSlashCommandsParams{
-			WorkingDir: tempDir,
+			WorkingDir: &tempDir,
 		},
 	}
 
@@ -670,6 +685,11 @@ func TestExpandTilde(t *testing.T) {
 func TestGetSlashCommandsRespectsCLAUDE_CONFIG_DIR(t *testing.T) {
 	ctx := context.Background()
 
+	// Clear command cache before test
+	commandCacheMu.Lock()
+	commandCache = make(map[string]commandCacheEntry)
+	commandCacheMu.Unlock()
+
 	// Create temporary directories
 	tempDir := t.TempDir()
 	tempHomeDir := t.TempDir()
@@ -718,7 +738,7 @@ func TestGetSlashCommandsRespectsCLAUDE_CONFIG_DIR(t *testing.T) {
 	// Make request
 	req := api.GetSlashCommandsRequestObject{
 		Params: api.GetSlashCommandsParams{
-			WorkingDir: tempDir,
+			WorkingDir: &tempDir,
 		},
 	}
 
@@ -750,6 +770,11 @@ func TestGetSlashCommandsRespectsCLAUDE_CONFIG_DIR(t *testing.T) {
 
 func TestGetSlashCommandsFallsBackToDefaultWhenCLAUDE_CONFIG_DIRNotSet(t *testing.T) {
 	ctx := context.Background()
+
+	// Clear command cache before test
+	commandCacheMu.Lock()
+	commandCache = make(map[string]commandCacheEntry)
+	commandCacheMu.Unlock()
 
 	// Create temporary directories
 	tempDir := t.TempDir()
@@ -796,7 +821,7 @@ func TestGetSlashCommandsFallsBackToDefaultWhenCLAUDE_CONFIG_DIRNotSet(t *testin
 	// Make request
 	req := api.GetSlashCommandsRequestObject{
 		Params: api.GetSlashCommandsParams{
-			WorkingDir: tempDir,
+			WorkingDir: &tempDir,
 		},
 	}
 
@@ -822,5 +847,316 @@ func TestGetSlashCommandsFallsBackToDefaultWhenCLAUDE_CONFIG_DIRNotSet(t *testin
 			"command %s should be from global source", cmd.Name)
 	}
 
+	mockStore.AssertExpectations(t)
+}
+
+func TestGetSlashCommands_Aggregation(t *testing.T) {
+	ctx := context.Background()
+
+	// Clear command cache before test
+	commandCacheMu.Lock()
+	commandCache = make(map[string]commandCacheEntry)
+	commandCacheMu.Unlock()
+
+	// Create two temporary directories with different commands
+	tempDir1 := t.TempDir()
+	tempDir2 := t.TempDir()
+	commandsDir1 := filepath.Join(tempDir1, ".claude", "commands")
+	commandsDir2 := filepath.Join(tempDir2, ".claude", "commands")
+
+	// Override HOME to avoid picking up real global commands
+	tempHomeDir := t.TempDir()
+	globalCommandsDir := filepath.Join(tempHomeDir, ".config", "claude-code", "commands")
+	originalHome := os.Getenv("HOME")
+	originalClaudeConfigDir := os.Getenv("CLAUDE_CONFIG_DIR")
+	assert.NoError(t, os.Setenv("HOME", tempHomeDir))
+	_ = os.Unsetenv("CLAUDE_CONFIG_DIR")
+	defer func() {
+		_ = os.Setenv("HOME", originalHome)
+		if originalClaudeConfigDir != "" {
+			_ = os.Setenv("CLAUDE_CONFIG_DIR", originalClaudeConfigDir)
+		}
+	}()
+
+	// Create directory structures
+	assert.NoError(t, os.MkdirAll(commandsDir1, 0755))
+	assert.NoError(t, os.MkdirAll(commandsDir2, 0755))
+	assert.NoError(t, os.MkdirAll(globalCommandsDir, 0755))
+
+	// Create commands in first directory
+	dir1Commands := map[string]string{
+		"build.md":  "# Build Command from Dir 1",
+		"test.md":   "# Test Command from Dir 1",
+		"deploy.md": "# Deploy Command from Dir 1",
+	}
+
+	for path, content := range dir1Commands {
+		fullPath := filepath.Join(commandsDir1, path)
+		assert.NoError(t, os.WriteFile(fullPath, []byte(content), 0644))
+	}
+
+	// Create commands in second directory
+	dir2Commands := map[string]string{
+		"lint.md":   "# Lint Command from Dir 2",
+		"format.md": "# Format Command from Dir 2",
+	}
+
+	for path, content := range dir2Commands {
+		fullPath := filepath.Join(commandsDir2, path)
+		assert.NoError(t, os.WriteFile(fullPath, []byte(content), 0644))
+	}
+
+	// Create global commands (one duplicate)
+	globalCommands := map[string]string{
+		"build.md":  "# Build Command (Global)",
+		"global.md": "# Global Only Command",
+	}
+
+	for path, content := range globalCommands {
+		fullPath := filepath.Join(globalCommandsDir, path)
+		assert.NoError(t, os.WriteFile(fullPath, []byte(content), 0644))
+	}
+
+	// Create mock store
+	mockStore := new(MockStore)
+	// Mock GetRecentWorkingDirs to return both directories
+	mockStore.On("GetRecentWorkingDirs", ctx, 10).Return([]store.RecentPath{
+		{Path: tempDir1},
+		{Path: tempDir2},
+	}, nil)
+
+	// Set up handler with mock store
+	handler := &SessionHandlers{
+		store: mockStore,
+	}
+
+	// Call with nil WorkingDir (aggregation mode)
+	req := api.GetSlashCommandsRequestObject{
+		Params: api.GetSlashCommandsParams{
+			WorkingDir: nil,
+		},
+	}
+
+	resp, err := handler.GetSlashCommands(ctx, req)
+	assert.NoError(t, err)
+
+	jsonResp, ok := resp.(api.GetSlashCommands200JSONResponse)
+	assert.True(t, ok, "expected 200 response")
+
+	// Extract command names
+	commandMap := make(map[string]api.SlashCommand)
+	for _, cmd := range jsonResp.Data {
+		commandMap[cmd.Name] = cmd
+	}
+
+	// Verify commands from both directories appear
+	assert.Contains(t, commandMap, "/test", "should have command from dir1")
+	assert.Contains(t, commandMap, "/deploy", "should have command from dir1")
+	assert.Contains(t, commandMap, "/lint", "should have command from dir2")
+	assert.Contains(t, commandMap, "/format", "should have command from dir2")
+
+	// Verify global commands appear
+	assert.Contains(t, commandMap, "/global", "should have global command")
+
+	// Verify global overrides local for duplicate
+	assert.Contains(t, commandMap, "/build", "should have /build command")
+	assert.Equal(t, api.SlashCommandSourceGlobal, commandMap["/build"].Source,
+		"/build should be from global (overrides local)")
+
+	// Verify no duplicate command names
+	uniqueNames := make(map[string]bool)
+	for _, cmd := range jsonResp.Data {
+		assert.False(t, uniqueNames[cmd.Name], "duplicate command name: %s", cmd.Name)
+		uniqueNames[cmd.Name] = true
+	}
+
+	mockStore.AssertExpectations(t)
+}
+
+func TestGetSlashCommands_AggregationDeduplication(t *testing.T) {
+	ctx := context.Background()
+
+	// Clear command cache before test
+	commandCacheMu.Lock()
+	commandCache = make(map[string]commandCacheEntry)
+	commandCacheMu.Unlock()
+
+	// Create two temporary directories with a duplicate command
+	tempDir1 := t.TempDir()
+	tempDir2 := t.TempDir()
+	commandsDir1 := filepath.Join(tempDir1, ".claude", "commands")
+	commandsDir2 := filepath.Join(tempDir2, ".claude", "commands")
+
+	// Override HOME
+	tempHomeDir := t.TempDir()
+	globalCommandsDir := filepath.Join(tempHomeDir, ".config", "claude-code", "commands")
+	originalHome := os.Getenv("HOME")
+	originalClaudeConfigDir := os.Getenv("CLAUDE_CONFIG_DIR")
+	assert.NoError(t, os.Setenv("HOME", tempHomeDir))
+	_ = os.Unsetenv("CLAUDE_CONFIG_DIR")
+	defer func() {
+		_ = os.Setenv("HOME", originalHome)
+		if originalClaudeConfigDir != "" {
+			_ = os.Setenv("CLAUDE_CONFIG_DIR", originalClaudeConfigDir)
+		}
+	}()
+
+	// Create directory structures
+	assert.NoError(t, os.MkdirAll(commandsDir1, 0755))
+	assert.NoError(t, os.MkdirAll(commandsDir2, 0755))
+	assert.NoError(t, os.MkdirAll(globalCommandsDir, 0755))
+
+	// Both directories have a command with the same name
+	assert.NoError(t, os.WriteFile(filepath.Join(commandsDir1, "build.md"),
+		[]byte("---\ndescription: Build from Dir 1\n---\n# Build"), 0644))
+	assert.NoError(t, os.WriteFile(filepath.Join(commandsDir2, "build.md"),
+		[]byte("---\ndescription: Build from Dir 2\n---\n# Build"), 0644))
+
+	// Create mock store - dir1 is returned first
+	mockStore := new(MockStore)
+	mockStore.On("GetRecentWorkingDirs", ctx, 10).Return([]store.RecentPath{
+		{Path: tempDir1},
+		{Path: tempDir2},
+	}, nil)
+
+	handler := &SessionHandlers{
+		store: mockStore,
+	}
+
+	// Test without global override - first-seen should win
+	req := api.GetSlashCommandsRequestObject{
+		Params: api.GetSlashCommandsParams{
+			WorkingDir: nil,
+		},
+	}
+
+	resp, err := handler.GetSlashCommands(ctx, req)
+	assert.NoError(t, err)
+
+	jsonResp, ok := resp.(api.GetSlashCommands200JSONResponse)
+	assert.True(t, ok, "expected 200 response")
+
+	// Should have exactly one /build command
+	buildCommands := 0
+	var buildCmd api.SlashCommand
+	for _, cmd := range jsonResp.Data {
+		if cmd.Name == "/build" {
+			buildCommands++
+			buildCmd = cmd
+		}
+	}
+	assert.Equal(t, 1, buildCommands, "should have exactly one /build command")
+	assert.Equal(t, api.SlashCommandSourceLocal, buildCmd.Source, "/build should be local")
+	assert.Equal(t, "Build from Dir 1", *buildCmd.Description,
+		"first-seen local should win (dir1 before dir2)")
+
+	// Now test with global override
+	assert.NoError(t, os.WriteFile(filepath.Join(globalCommandsDir, "build.md"),
+		[]byte("---\ndescription: Build Global\n---\n# Build"), 0644))
+
+	// Clear cache to force re-discovery
+	commandCacheMu.Lock()
+	commandCache = make(map[string]commandCacheEntry)
+	commandCacheMu.Unlock()
+
+	resp2, err := handler.GetSlashCommands(ctx, req)
+	assert.NoError(t, err)
+
+	jsonResp2, ok := resp2.(api.GetSlashCommands200JSONResponse)
+	assert.True(t, ok, "expected 200 response")
+
+	// Find /build command
+	var buildCmd2 api.SlashCommand
+	for _, cmd := range jsonResp2.Data {
+		if cmd.Name == "/build" {
+			buildCmd2 = cmd
+			break
+		}
+	}
+
+	assert.Equal(t, api.SlashCommandSourceGlobal, buildCmd2.Source,
+		"global should override local")
+	assert.Equal(t, "Build Global", *buildCmd2.Description,
+		"global command should be used")
+
+	mockStore.AssertExpectations(t)
+}
+
+func TestGetSlashCommands_BackwardCompatible(t *testing.T) {
+	ctx := context.Background()
+
+	// Clear command cache before test
+	commandCacheMu.Lock()
+	commandCache = make(map[string]commandCacheEntry)
+	commandCacheMu.Unlock()
+
+	// Create a temporary directory with commands
+	tempDir := t.TempDir()
+	commandsDir := filepath.Join(tempDir, ".claude", "commands")
+
+	// Override HOME
+	tempHomeDir := t.TempDir()
+	originalHome := os.Getenv("HOME")
+	originalClaudeConfigDir := os.Getenv("CLAUDE_CONFIG_DIR")
+	assert.NoError(t, os.Setenv("HOME", tempHomeDir))
+	_ = os.Unsetenv("CLAUDE_CONFIG_DIR")
+	defer func() {
+		_ = os.Setenv("HOME", originalHome)
+		if originalClaudeConfigDir != "" {
+			_ = os.Setenv("CLAUDE_CONFIG_DIR", originalClaudeConfigDir)
+		}
+	}()
+
+	// Create directory structure
+	assert.NoError(t, os.MkdirAll(commandsDir, 0755))
+
+	// Create test commands
+	testCommands := map[string]string{
+		"build.md": "# Build Command",
+		"test.md":  "# Test Command",
+	}
+
+	for path, content := range testCommands {
+		fullPath := filepath.Join(commandsDir, path)
+		assert.NoError(t, os.WriteFile(fullPath, []byte(content), 0644))
+	}
+
+	// Create mock store
+	mockStore := new(MockStore)
+	// GetRecentWorkingDirs should NOT be called when WorkingDir is provided
+	// Do not set up any mock expectations for GetRecentWorkingDirs
+
+	handler := &SessionHandlers{
+		store: mockStore,
+	}
+
+	// Call with specific WorkingDir (backward compatible mode)
+	workingDir := tempDir
+	req := api.GetSlashCommandsRequestObject{
+		Params: api.GetSlashCommandsParams{
+			WorkingDir: &workingDir,
+		},
+	}
+
+	resp, err := handler.GetSlashCommands(ctx, req)
+	assert.NoError(t, err)
+
+	jsonResp, ok := resp.(api.GetSlashCommands200JSONResponse)
+	assert.True(t, ok, "expected 200 response")
+
+	// Extract command names
+	var names []string
+	for _, cmd := range jsonResp.Data {
+		names = append(names, cmd.Name)
+		assert.Equal(t, api.SlashCommandSourceLocal, cmd.Source,
+			"all commands should be local when single directory specified")
+	}
+
+	// Should only have commands from the specified directory
+	assert.Contains(t, names, "/build")
+	assert.Contains(t, names, "/test")
+
+	// Verify GetRecentWorkingDirs was NOT called
+	mockStore.AssertNotCalled(t, "GetRecentWorkingDirs")
 	mockStore.AssertExpectations(t)
 }
