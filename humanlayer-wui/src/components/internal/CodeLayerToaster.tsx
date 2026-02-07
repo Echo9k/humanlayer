@@ -150,7 +150,7 @@ export function CodeLayerToaster() {
           default: '',
         },
       }}
-      position="bottom-right"
+      position="bottom-left"
     />
   )
 }

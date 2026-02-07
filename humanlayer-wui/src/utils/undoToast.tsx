@@ -29,7 +29,7 @@ export function showUndoToast(options: UndoToastOptions) {
     id: toastId,
     description,
     duration, // Use the provided duration (defaults to 10000ms)
-    position: 'top-right', // Match CMD+SHIFT+J positioning
+    position: 'bottom-left',
     action: (
       <CodeLayerToastButtons
         action={{

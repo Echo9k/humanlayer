@@ -1258,6 +1258,22 @@ function SessionTableInner({
               <span className="text-sm text-muted-foreground">
                 {selectedSessions.size} selected
               </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  const allSelected = sessions.every(s => selectedSessions.has(s.id))
+                  sessions.forEach(session => {
+                    if (allSelected) {
+                      if (selectedSessions.has(session.id)) toggleSessionSelection(session.id)
+                    } else {
+                      if (!selectedSessions.has(session.id)) toggleSessionSelection(session.id)
+                    }
+                  })
+                }}
+              >
+                {sessions.every(s => selectedSessions.has(s.id)) ? 'Deselect All' : 'Select All'}
+              </Button>
               <div className="flex gap-2 ml-auto">
                 {/* Delete Selected - only when all selected are archived */}
                 {selectedSessionObjects.every(s => s?.archived) && (
