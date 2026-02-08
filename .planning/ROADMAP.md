@@ -76,7 +76,7 @@ Plans:
 - [x] 05-03-PLAN.md — Search modal UI (Cmd+K spotlight)
 - [x] 05-04-PLAN.md — Tags, pins, and filter bar UI
 
-#### Phase 6: RPI Flow Visibility
+#### ✅ Phase 6: RPI Flow Visibility - COMPLETE 2026-02-08
 **Goal**: Users understand which stage of work (Research/Plan/Implement) each session is in
 **Depends on**: Phase 4
 **Requirements**: RPI-01, RPI-02, RPI-03, RPI-04, RPI-05
@@ -89,8 +89,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 06-01-PLAN.md — Backend schema (migration 27), store methods, RPI detector, and HTTP API
-- [ ] 06-02-PLAN.md — Frontend types, RPIBadge, RPIStepper, and view integration
+- [x] 06-01-PLAN.md — Backend schema (migration 27), store methods, RPI detector, and HTTP API
+- [x] 06-02-PLAN.md — Frontend types, RPIBadge, RPIStepper, and view integration
 
 #### Phase 7: Session Metadata & Alignment
 **Goal**: Users can document sessions and review AI's decision-making process

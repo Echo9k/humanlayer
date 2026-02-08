@@ -10,17 +10,17 @@ See: .planning/PROJECT.md (updated 2026-02-07)
 ## Current Position
 
 Phase: 6 of 10 (RPI Flow Visibility)
-Plan: 1 of 2 complete
-Status: In progress
-Last activity: 2026-02-08 — Completed 06-01-PLAN.md (Backend RPI stage tracking)
+Plan: 2 of 2 complete
+Status: Phase complete
+Last activity: 2026-02-08 — Completed 06-02-PLAN.md (Frontend RPI flow visibility)
 
-Progress: [█████▓░░░░] 55% (v1.0 + Phase 5 complete + 06-01 complete)
+Progress: [██████░░░░] 60% (v1.0 + Phase 5 complete + Phase 6 complete)
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 10 (v1.0 + v2.0)
-- Average duration: ~17 min/plan
+- Total plans completed: 12 (v1.0 + v2.0)
+- Average duration: ~14 min/plan
 - Total execution time: ~3 hours
 
 **By Phase:**
@@ -32,11 +32,11 @@ Progress: [█████▓░░░░] 55% (v1.0 + Phase 5 complete + 06-01 
 | 3. Multi-Directory Draft Sessions | 1 | ~20 min | 20 min |
 | 4. Shared Command Discovery | 2 | ~50 min | 25 min |
 | 5. Session Intelligence Foundations | 4 | ~28 min | 7 min |
-| 6. RPI Flow Visibility | 1/2 | ~4 min | 4 min |
+| 6. RPI Flow Visibility | 2 | ~9 min | 4.5 min |
 
 **Recent Trend:**
-- Last 5 plans: [25, 14, 4, 4, 4]
-- Trend: Accelerating (recent avg ~10 min)
+- Last 5 plans: [14, 4, 4, 4, 5]
+- Trend: Extremely fast (recent avg ~6 min)
 
 ## Accumulated Context
 
@@ -56,6 +56,9 @@ Decisions are logged in PROJECT.md Key Decisions table.
 - Pin state persists in backend database (not localStorage) for multi-device sync (05-04)
 - RPI stage detection uses weighted regex patterns with 1.5x/2x transition thresholds (06-01)
 - Manual RPI stage overrides protected from auto-detection via rpi_stage_source column (06-01)
+- Unicode checkmark used for complete stage instead of emoji to avoid rendering issues (06-02)
+- h-4 w-4 icons in stepper (smaller than mockup) to fit session detail header compactly (06-02)
+- Auto-detect RPI stage only when rpiStageSource !== 'manual' to respect user overrides (06-02)
 
 ### Pending Todos
 
@@ -71,9 +74,9 @@ None.
 ## Session Continuity
 
 Last session: 2026-02-08
-Stopped at: Completed 06-01-PLAN.md (Backend RPI stage tracking)
-Resume with: 06-02-PLAN.md (Frontend RPI flow visibility UI)
+Stopped at: Completed 06-02-PLAN.md (Frontend RPI flow visibility)
+Resume with: Phase 7 (Session Metadata & Alignment) - planning needed
 
 ---
 **v1.0 milestone:** 4 phases, 7 plans, 14 tasks shipped (2026-02-07)
-**v2.0 milestone:** In progress — Phase 5 complete, Phase 6 plan 1 complete (11/TBD plans shipped 2026-02-08)
+**v2.0 milestone:** In progress — Phase 5-6 complete (12/TBD plans shipped 2026-02-08)
