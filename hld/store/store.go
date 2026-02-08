@@ -63,6 +63,23 @@ type ConversationStore interface {
 	GetUserSettings(ctx context.Context) (*UserSettings, error)
 	UpdateUserSettings(ctx context.Context, settings UserSettings) error
 
+	// Search operations (FTS5)
+	SearchSessionsFTS(ctx context.Context, query string, limit int) ([]*SearchResult, error)
+
+	// Tag operations
+	CreateTag(ctx context.Context, name string, color string) (*Tag, error)
+	ListTags(ctx context.Context) ([]*Tag, error)
+	GetTag(ctx context.Context, id int64) (*Tag, error)
+	DeleteTag(ctx context.Context, id int64) error
+	AddTagToSession(ctx context.Context, sessionID string, tagID int64) error
+	RemoveTagFromSession(ctx context.Context, sessionID string, tagID int64) error
+	GetSessionTags(ctx context.Context, sessionID string) ([]*Tag, error)
+	GetSessionsByTag(ctx context.Context, tagID int64) ([]*Session, error)
+
+	// Pin operations
+	TogglePinSession(ctx context.Context, sessionID string) error
+	SetPinSession(ctx context.Context, sessionID string, pinned bool) error
+
 	// Database lifecycle
 	Close() error
 }
@@ -215,6 +232,21 @@ type MCPServer struct {
 	Command   string
 	ArgsJSON  string // JSON array
 	EnvJSON   string // JSON object
+}
+
+// SearchResult represents a session found via full-text search
+type SearchResult struct {
+	Session *Session `json:"session"`
+	Snippet string   `json:"snippet"` // HTML snippet with <mark> tags from FTS5
+	Rank    float64  `json:"rank"`    // BM25 relevance score (lower = better)
+}
+
+// Tag represents a label that can be applied to sessions
+type Tag struct {
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	Color     string    `json:"color"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // ApprovalStatus represents the status of an approval

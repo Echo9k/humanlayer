@@ -212,6 +212,79 @@ func (m *MockStore) StoreApprovalImages(ctx context.Context, approvalID string, 
 	return args.Error(0)
 }
 
+func (m *MockStore) SearchSessionsFTS(ctx context.Context, query string, limit int) ([]*store.SearchResult, error) {
+	args := m.Called(ctx, query, limit)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*store.SearchResult), args.Error(1)
+}
+
+func (m *MockStore) CreateTag(ctx context.Context, name string, color string) (*store.Tag, error) {
+	args := m.Called(ctx, name, color)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*store.Tag), args.Error(1)
+}
+
+func (m *MockStore) ListTags(ctx context.Context) ([]*store.Tag, error) {
+	args := m.Called(ctx)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*store.Tag), args.Error(1)
+}
+
+func (m *MockStore) GetTag(ctx context.Context, id int64) (*store.Tag, error) {
+	args := m.Called(ctx, id)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*store.Tag), args.Error(1)
+}
+
+func (m *MockStore) DeleteTag(ctx context.Context, id int64) error {
+	args := m.Called(ctx, id)
+	return args.Error(0)
+}
+
+func (m *MockStore) AddTagToSession(ctx context.Context, sessionID string, tagID int64) error {
+	args := m.Called(ctx, sessionID, tagID)
+	return args.Error(0)
+}
+
+func (m *MockStore) RemoveTagFromSession(ctx context.Context, sessionID string, tagID int64) error {
+	args := m.Called(ctx, sessionID, tagID)
+	return args.Error(0)
+}
+
+func (m *MockStore) GetSessionTags(ctx context.Context, sessionID string) ([]*store.Tag, error) {
+	args := m.Called(ctx, sessionID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*store.Tag), args.Error(1)
+}
+
+func (m *MockStore) GetSessionsByTag(ctx context.Context, tagID int64) ([]*store.Session, error) {
+	args := m.Called(ctx, tagID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*store.Session), args.Error(1)
+}
+
+func (m *MockStore) TogglePinSession(ctx context.Context, sessionID string) error {
+	args := m.Called(ctx, sessionID)
+	return args.Error(0)
+}
+
+func (m *MockStore) SetPinSession(ctx context.Context, sessionID string, pinned bool) error {
+	args := m.Called(ctx, sessionID, pinned)
+	return args.Error(0)
+}
+
 func (m *MockStore) Close() error {
 	args := m.Called()
 	return args.Error(0)

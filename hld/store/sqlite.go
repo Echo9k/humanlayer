@@ -1841,7 +1841,7 @@ func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Sessio
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 			duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned
 		FROM sessions WHERE id = ?
 	`
 
@@ -1872,7 +1872,7 @@ func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Sessio
 		&costUSD, &inputTokens, &outputTokens, &cacheCreationInputTokens, &cacheReadInputTokens, &effectiveContextTokens,
 		&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 		&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
-		&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
+		&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
 	)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("session not found: %s", sessionID)
@@ -1978,7 +1978,7 @@ func (s *SQLiteStore) GetSessionByRunID(ctx context.Context, runID string) (*Ses
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 			duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned
 		FROM sessions
 		WHERE run_id = ?
 	`
@@ -2010,7 +2010,7 @@ func (s *SQLiteStore) GetSessionByRunID(ctx context.Context, runID string) (*Ses
 		&costUSD, &inputTokens, &outputTokens, &cacheCreationInputTokens, &cacheReadInputTokens, &effectiveContextTokens,
 		&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 		&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
-		&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
+		&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil // No session found
@@ -2116,10 +2116,10 @@ func (s *SQLiteStore) ListSessions(ctx context.Context) ([]*Session, error) {
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 		duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned
 		FROM sessions
 		WHERE deleted_at IS NULL
-		ORDER BY last_activity_at DESC
+		ORDER BY pinned DESC, last_activity_at DESC
 	`
 
 	rows, err := s.db.QueryContext(ctx, query)
@@ -2157,7 +2157,7 @@ func (s *SQLiteStore) ListSessions(ctx context.Context) ([]*Session, error) {
 			&costUSD, &inputTokens, &outputTokens, &cacheCreationInputTokens, &cacheReadInputTokens, &effectiveContextTokens,
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
-			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
+			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -2276,7 +2276,7 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 			duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned
 		FROM sessions
 		WHERE 1=1
 		AND NOT EXISTS (
@@ -2339,7 +2339,7 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 			&costUSD, &inputTokens, &outputTokens, &cacheCreationInputTokens, &cacheReadInputTokens, &effectiveContextTokens,
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
-			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
+			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -2457,7 +2457,7 @@ func (s *SQLiteStore) GetExpiredDangerousPermissionsSessions(ctx context.Context
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 		duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned
 		FROM sessions
 		WHERE dangerously_skip_permissions = 1
 			AND dangerously_skip_permissions_expires_at IS NOT NULL
@@ -2502,7 +2502,7 @@ func (s *SQLiteStore) GetExpiredDangerousPermissionsSessions(ctx context.Context
 			&costUSD, &inputTokens, &outputTokens, &cacheCreationInputTokens, &cacheReadInputTokens, &effectiveContextTokens,
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
-			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
+			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -3566,4 +3566,501 @@ func (s *SQLiteStore) GetEventCount(ctx context.Context) (int, error) {
 	var count int
 	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM conversation_events").Scan(&count)
 	return count, err
+}
+
+// SearchSessionsFTS searches sessions using FTS5 full-text search
+func (s *SQLiteStore) SearchSessionsFTS(ctx context.Context, query string, limit int) ([]*SearchResult, error) {
+	// Sanitize query to prevent FTS5 syntax errors
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return []*SearchResult{}, nil
+	}
+	
+	// Escape double quotes and wrap in quotes for phrase search
+	query = strings.ReplaceAll(query, `"`, `""`)
+	query = fmt.Sprintf(`"%s"`, query)
+	
+	// Set default and max limit
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 50 {
+		limit = 50
+	}
+	
+	// FTS5 query with BM25 ranking and column weights
+	// Weights: session_name=10.0, session_summary=5.0, tag_names=3.0, conversation_content=1.0
+	sqlQuery := `
+		SELECT 
+			s.id, s.run_id, s.claude_session_id, s.parent_session_id,
+			s.query, s.summary, s.title, s.model, s.model_id, s.working_dir, s.max_turns, 
+			s.system_prompt, s.append_system_prompt, s.custom_instructions,
+			s.permission_prompt_tool, s.allowed_tools, s.disallowed_tools,
+			s.status, s.created_at, s.last_activity_at, s.completed_at,
+			s.cost_usd, s.input_tokens, s.output_tokens, s.cache_creation_input_tokens, 
+			s.cache_read_input_tokens, s.effective_context_tokens,
+			s.duration_ms, s.num_turns, s.result_content, s.error_message, 
+			s.auto_accept_edits, s.archived, s.reviewed,
+			s.dangerously_skip_permissions, s.dangerously_skip_permissions_expires_at, s.dangerously_skip_permissions_timeout_ms,
+			s.proxy_enabled, s.proxy_base_url, s.proxy_model_override, s.proxy_api_key, 
+			s.additional_directories, s.editor_state, s.deleted_at, s.pinned,
+			snippet(sessions_fts, -1, '<mark>', '</mark>', '...', 20) as snippet,
+			bm25(sessions_fts, 10.0, 5.0, 1.0, 3.0) as rank
+		FROM sessions_fts
+		JOIN sessions s ON sessions_fts.session_id = s.id
+		WHERE sessions_fts MATCH ?
+			AND s.deleted_at IS NULL
+		ORDER BY rank ASC
+		LIMIT ?
+	`
+	
+	rows, err := s.db.QueryContext(ctx, sqlQuery, query, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to search sessions: %w", err)
+	}
+	defer rows.Close()
+	
+	var results []*SearchResult
+	for rows.Next() {
+		var session Session
+		var claudeSessionID, parentSessionID, summary, title, model, modelID, workingDir, systemPrompt, appendSystemPrompt, customInstructions sql.NullString
+		var permissionPromptTool, allowedTools, disallowedTools sql.NullString
+		var completedAt sql.NullTime
+		var costUSD sql.NullFloat64
+		var inputTokens, outputTokens, cacheCreationInputTokens, cacheReadInputTokens, effectiveContextTokens sql.NullInt64
+		var durationMS, numTurns sql.NullInt64
+		var resultContent, errorMessage sql.NullString
+		var archived sql.NullBool
+		var reviewed sql.NullBool
+		var dangerouslySkipPermissionsExpiresAt sql.NullTime
+		var dangerouslySkipPermissionsTimeoutMs sql.NullInt64
+		var proxyEnabled sql.NullBool
+		var proxyBaseURL, proxyModelOverride, proxyAPIKey sql.NullString
+		var additionalDirectories sql.NullString
+		var editorState sql.NullString
+		var deletedAt sql.NullTime
+		var snippet string
+		var rank float64
+		
+		err := rows.Scan(
+			&session.ID, &session.RunID, &claudeSessionID, &parentSessionID,
+			&session.Query, &summary, &title, &model, &modelID, &workingDir, &session.MaxTurns,
+			&systemPrompt, &appendSystemPrompt, &customInstructions,
+			&permissionPromptTool, &allowedTools, &disallowedTools,
+			&session.Status, &session.CreatedAt, &session.LastActivityAt, &completedAt,
+			&costUSD, &inputTokens, &outputTokens, &cacheCreationInputTokens, &cacheReadInputTokens, &effectiveContextTokens,
+			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
+			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
+			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
+			&snippet, &rank,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan search result: %w", err)
+		}
+		
+		// Handle nullable fields
+		session.ClaudeSessionID = claudeSessionID.String
+		session.ParentSessionID = parentSessionID.String
+		session.Summary = summary.String
+		session.Title = title.String
+		session.Model = model.String
+		session.ModelID = modelID.String
+		session.WorkingDir = workingDir.String
+		session.SystemPrompt = systemPrompt.String
+		session.AppendSystemPrompt = appendSystemPrompt.String
+		session.CustomInstructions = customInstructions.String
+		session.PermissionPromptTool = permissionPromptTool.String
+		session.AllowedTools = allowedTools.String
+		session.DisallowedTools = disallowedTools.String
+		session.ResultContent = resultContent.String
+		session.ErrorMessage = errorMessage.String
+		if completedAt.Valid {
+			session.CompletedAt = &completedAt.Time
+		}
+		if costUSD.Valid {
+			session.CostUSD = &costUSD.Float64
+		}
+		if inputTokens.Valid {
+			tokens := int(inputTokens.Int64)
+			session.InputTokens = &tokens
+		}
+		if outputTokens.Valid {
+			tokens := int(outputTokens.Int64)
+			session.OutputTokens = &tokens
+		}
+		if cacheCreationInputTokens.Valid {
+			tokens := int(cacheCreationInputTokens.Int64)
+			session.CacheCreationInputTokens = &tokens
+		}
+		if cacheReadInputTokens.Valid {
+			tokens := int(cacheReadInputTokens.Int64)
+			session.CacheReadInputTokens = &tokens
+		}
+		if effectiveContextTokens.Valid {
+			tokens := int(effectiveContextTokens.Int64)
+			session.EffectiveContextTokens = &tokens
+		}
+		if durationMS.Valid {
+			ms := int(durationMS.Int64)
+			session.DurationMS = &ms
+		}
+		if numTurns.Valid {
+			turns := int(numTurns.Int64)
+			session.NumTurns = &turns
+		}
+		if archived.Valid {
+			session.Archived = archived.Bool
+		}
+		if reviewed.Valid {
+			session.Reviewed = reviewed.Bool
+		}
+		if dangerouslySkipPermissionsExpiresAt.Valid {
+			session.DangerouslySkipPermissionsExpiresAt = &dangerouslySkipPermissionsExpiresAt.Time
+		}
+		if dangerouslySkipPermissionsTimeoutMs.Valid {
+			session.DangerouslySkipPermissionsTimeoutMs = &dangerouslySkipPermissionsTimeoutMs.Int64
+		}
+		if proxyEnabled.Valid {
+			session.ProxyEnabled = proxyEnabled.Bool
+		}
+		session.ProxyBaseURL = proxyBaseURL.String
+		session.ProxyModelOverride = proxyModelOverride.String
+		session.ProxyAPIKey = proxyAPIKey.String
+		session.AdditionalDirectories = additionalDirectories.String
+		if editorState.Valid {
+			session.EditorState = &editorState.String
+		}
+		if deletedAt.Valid {
+			session.DeletedAt = &deletedAt.Time
+		}
+		
+		results = append(results, &SearchResult{
+			Session: &session,
+			Snippet: snippet,
+			Rank:    rank,
+		})
+	}
+	
+	return results, rows.Err()
+}
+
+// CreateTag creates a new tag with case-insensitive unique name
+func (s *SQLiteStore) CreateTag(ctx context.Context, name string, color string) (*Tag, error) {
+	// Normalize tag name (lowercase and trim)
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return nil, fmt.Errorf("tag name cannot be empty")
+	}
+	
+	result, err := s.db.ExecContext(ctx,
+		"INSERT INTO tags (name, color) VALUES (?, ?)",
+		name, color,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create tag: %w", err)
+	}
+	
+	id, err := result.LastInsertId()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tag ID: %w", err)
+	}
+	
+	return s.GetTag(ctx, id)
+}
+
+// ListTags returns all tags ordered by name
+func (s *SQLiteStore) ListTags(ctx context.Context) ([]*Tag, error) {
+	rows, err := s.db.QueryContext(ctx,
+		"SELECT id, name, color, created_at FROM tags ORDER BY name ASC",
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list tags: %w", err)
+	}
+	defer rows.Close()
+	
+	var tags []*Tag
+	for rows.Next() {
+		var tag Tag
+		if err := rows.Scan(&tag.ID, &tag.Name, &tag.Color, &tag.CreatedAt); err != nil {
+			return nil, fmt.Errorf("failed to scan tag: %w", err)
+		}
+		tags = append(tags, &tag)
+	}
+	
+	return tags, rows.Err()
+}
+
+// GetTag retrieves a tag by ID
+func (s *SQLiteStore) GetTag(ctx context.Context, id int64) (*Tag, error) {
+	var tag Tag
+	err := s.db.QueryRowContext(ctx,
+		"SELECT id, name, color, created_at FROM tags WHERE id = ?",
+		id,
+	).Scan(&tag.ID, &tag.Name, &tag.Color, &tag.CreatedAt)
+	
+	if err == sql.ErrNoRows {
+		return nil, fmt.Errorf("tag not found: %d", id)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tag: %w", err)
+	}
+	
+	return &tag, nil
+}
+
+// DeleteTag deletes a tag (CASCADE will remove session_tags entries)
+func (s *SQLiteStore) DeleteTag(ctx context.Context, id int64) error {
+	result, err := s.db.ExecContext(ctx, "DELETE FROM tags WHERE id = ?", id)
+	if err != nil {
+		return fmt.Errorf("failed to delete tag: %w", err)
+	}
+	
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+	
+	if rows == 0 {
+		return fmt.Errorf("tag not found: %d", id)
+	}
+	
+	return nil
+}
+
+// AddTagToSession adds a tag to a session
+func (s *SQLiteStore) AddTagToSession(ctx context.Context, sessionID string, tagID int64) error {
+	_, err := s.db.ExecContext(ctx,
+		"INSERT OR IGNORE INTO session_tags (session_id, tag_id) VALUES (?, ?)",
+		sessionID, tagID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to add tag to session: %w", err)
+	}
+	return nil
+}
+
+// RemoveTagFromSession removes a tag from a session
+func (s *SQLiteStore) RemoveTagFromSession(ctx context.Context, sessionID string, tagID int64) error {
+	_, err := s.db.ExecContext(ctx,
+		"DELETE FROM session_tags WHERE session_id = ? AND tag_id = ?",
+		sessionID, tagID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to remove tag from session: %w", err)
+	}
+	return nil
+}
+
+// GetSessionTags retrieves all tags for a session
+func (s *SQLiteStore) GetSessionTags(ctx context.Context, sessionID string) ([]*Tag, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT t.id, t.name, t.color, t.created_at
+		FROM tags t
+		JOIN session_tags st ON t.id = st.tag_id
+		WHERE st.session_id = ?
+		ORDER BY t.name ASC
+	`, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get session tags: %w", err)
+	}
+	defer rows.Close()
+	
+	var tags []*Tag
+	for rows.Next() {
+		var tag Tag
+		if err := rows.Scan(&tag.ID, &tag.Name, &tag.Color, &tag.CreatedAt); err != nil {
+			return nil, fmt.Errorf("failed to scan tag: %w", err)
+		}
+		tags = append(tags, &tag)
+	}
+	
+	return tags, rows.Err()
+}
+
+// GetSessionsByTag retrieves all sessions with a specific tag
+func (s *SQLiteStore) GetSessionsByTag(ctx context.Context, tagID int64) ([]*Session, error) {
+	query := `
+		SELECT s.id, s.run_id, s.claude_session_id, s.parent_session_id,
+			s.query, s.summary, s.title, s.model, s.model_id, s.working_dir, s.max_turns, 
+			s.system_prompt, s.append_system_prompt, s.custom_instructions,
+			s.permission_prompt_tool, s.allowed_tools, s.disallowed_tools,
+			s.status, s.created_at, s.last_activity_at, s.completed_at,
+			s.cost_usd, s.input_tokens, s.output_tokens, s.cache_creation_input_tokens, 
+			s.cache_read_input_tokens, s.effective_context_tokens,
+			s.duration_ms, s.num_turns, s.result_content, s.error_message, 
+			s.auto_accept_edits, s.archived, s.reviewed,
+			s.dangerously_skip_permissions, s.dangerously_skip_permissions_expires_at, s.dangerously_skip_permissions_timeout_ms,
+			s.proxy_enabled, s.proxy_base_url, s.proxy_model_override, s.proxy_api_key, 
+			s.additional_directories, s.editor_state, s.deleted_at, s.pinned
+		FROM sessions s
+		JOIN session_tags st ON s.id = st.session_id
+		WHERE st.tag_id = ? AND s.deleted_at IS NULL
+		ORDER BY s.last_activity_at DESC
+	`
+	
+	rows, err := s.db.QueryContext(ctx, query, tagID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get sessions by tag: %w", err)
+	}
+	defer rows.Close()
+	
+	var sessions []*Session
+	for rows.Next() {
+		var session Session
+		var claudeSessionID, parentSessionID, summary, title, model, modelID, workingDir, systemPrompt, appendSystemPrompt, customInstructions sql.NullString
+		var permissionPromptTool, allowedTools, disallowedTools sql.NullString
+		var completedAt sql.NullTime
+		var costUSD sql.NullFloat64
+		var inputTokens, outputTokens, cacheCreationInputTokens, cacheReadInputTokens, effectiveContextTokens sql.NullInt64
+		var durationMS, numTurns sql.NullInt64
+		var resultContent, errorMessage sql.NullString
+		var archived sql.NullBool
+		var reviewed sql.NullBool
+		var dangerouslySkipPermissionsExpiresAt sql.NullTime
+		var dangerouslySkipPermissionsTimeoutMs sql.NullInt64
+		var proxyEnabled sql.NullBool
+		var proxyBaseURL, proxyModelOverride, proxyAPIKey sql.NullString
+		var additionalDirectories sql.NullString
+		var editorState sql.NullString
+		var deletedAt sql.NullTime
+		
+		err := rows.Scan(
+			&session.ID, &session.RunID, &claudeSessionID, &parentSessionID,
+			&session.Query, &summary, &title, &model, &modelID, &workingDir, &session.MaxTurns,
+			&systemPrompt, &appendSystemPrompt, &customInstructions,
+			&permissionPromptTool, &allowedTools, &disallowedTools,
+			&session.Status, &session.CreatedAt, &session.LastActivityAt, &completedAt,
+			&costUSD, &inputTokens, &outputTokens, &cacheCreationInputTokens, &cacheReadInputTokens, &effectiveContextTokens,
+			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
+			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
+			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan session: %w", err)
+		}
+		
+		// Handle nullable fields
+		session.ClaudeSessionID = claudeSessionID.String
+		session.ParentSessionID = parentSessionID.String
+		session.Summary = summary.String
+		session.Title = title.String
+		session.Model = model.String
+		session.ModelID = modelID.String
+		session.WorkingDir = workingDir.String
+		session.SystemPrompt = systemPrompt.String
+		session.AppendSystemPrompt = appendSystemPrompt.String
+		session.CustomInstructions = customInstructions.String
+		session.PermissionPromptTool = permissionPromptTool.String
+		session.AllowedTools = allowedTools.String
+		session.DisallowedTools = disallowedTools.String
+		session.ResultContent = resultContent.String
+		session.ErrorMessage = errorMessage.String
+		if completedAt.Valid {
+			session.CompletedAt = &completedAt.Time
+		}
+		if costUSD.Valid {
+			session.CostUSD = &costUSD.Float64
+		}
+		if inputTokens.Valid {
+			tokens := int(inputTokens.Int64)
+			session.InputTokens = &tokens
+		}
+		if outputTokens.Valid {
+			tokens := int(outputTokens.Int64)
+			session.OutputTokens = &tokens
+		}
+		if cacheCreationInputTokens.Valid {
+			tokens := int(cacheCreationInputTokens.Int64)
+			session.CacheCreationInputTokens = &tokens
+		}
+		if cacheReadInputTokens.Valid {
+			tokens := int(cacheReadInputTokens.Int64)
+			session.CacheReadInputTokens = &tokens
+		}
+		if effectiveContextTokens.Valid {
+			tokens := int(effectiveContextTokens.Int64)
+			session.EffectiveContextTokens = &tokens
+		}
+		if durationMS.Valid {
+			ms := int(durationMS.Int64)
+			session.DurationMS = &ms
+		}
+		if numTurns.Valid {
+			turns := int(numTurns.Int64)
+			session.NumTurns = &turns
+		}
+		if archived.Valid {
+			session.Archived = archived.Bool
+		}
+		if reviewed.Valid {
+			session.Reviewed = reviewed.Bool
+		}
+		if dangerouslySkipPermissionsExpiresAt.Valid {
+			session.DangerouslySkipPermissionsExpiresAt = &dangerouslySkipPermissionsExpiresAt.Time
+		}
+		if dangerouslySkipPermissionsTimeoutMs.Valid {
+			session.DangerouslySkipPermissionsTimeoutMs = &dangerouslySkipPermissionsTimeoutMs.Int64
+		}
+		if proxyEnabled.Valid {
+			session.ProxyEnabled = proxyEnabled.Bool
+		}
+		session.ProxyBaseURL = proxyBaseURL.String
+		session.ProxyModelOverride = proxyModelOverride.String
+		session.ProxyAPIKey = proxyAPIKey.String
+		session.AdditionalDirectories = additionalDirectories.String
+		if editorState.Valid {
+			session.EditorState = &editorState.String
+		}
+		if deletedAt.Valid {
+			session.DeletedAt = &deletedAt.Time
+		}
+		
+		sessions = append(sessions, &session)
+	}
+	
+	return sessions, rows.Err()
+}
+
+// TogglePinSession toggles the pinned status of a session
+func (s *SQLiteStore) TogglePinSession(ctx context.Context, sessionID string) error {
+	result, err := s.db.ExecContext(ctx,
+		"UPDATE sessions SET pinned = NOT pinned WHERE id = ?",
+		sessionID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to toggle pin session: %w", err)
+	}
+	
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+	
+	if rows == 0 {
+		return fmt.Errorf("session not found: %s", sessionID)
+	}
+	
+	return nil
+}
+
+// SetPinSession sets the pinned status of a session
+func (s *SQLiteStore) SetPinSession(ctx context.Context, sessionID string, pinned bool) error {
+	result, err := s.db.ExecContext(ctx,
+		"UPDATE sessions SET pinned = ? WHERE id = ?",
+		pinned, sessionID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to set pin session: %w", err)
+	}
+	
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+	
+	if rows == 0 {
+		return fmt.Errorf("session not found: %s", sessionID)
+	}
+	
+	return nil
 }
