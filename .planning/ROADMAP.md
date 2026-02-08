@@ -164,7 +164,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 3. Multi-Directory Draft Sessions | v1.0 | 1/1 | Complete | 2026-02-07 |
 | 4. Shared Command Discovery | v1.0 | 2/2 | Complete | 2026-02-07 |
 | 5. Session Intelligence Foundations | v2.0 | 4/4 | Complete | 2026-02-08 |
-| 6. RPI Flow Visibility | v2.0 | 0/2 | Not started | - |
+| 6. RPI Flow Visibility | v2.0 | 2/2 | Complete | 2026-02-08 |
 | 7. Session Metadata & Alignment | v2.0 | 0/TBD | Not started | - |
 | 8. UX Polish | v2.0 | 0/TBD | Not started | - |
 | 9. Context Management | v2.0 | 0/TBD | Not started | - |
