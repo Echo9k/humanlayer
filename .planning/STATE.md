@@ -10,18 +10,18 @@ See: .planning/PROJECT.md (updated 2026-02-07)
 ## Current Position
 
 Phase: 5 of 10 (Session Intelligence Foundations)
-Plan: 1 of 4 complete
+Plan: 2 of 4 complete
 Status: In progress
-Last activity: 2026-02-08 — Completed 05-01-PLAN.md (backend schema)
+Last activity: 2026-02-08 — Completed 05-02-PLAN.md (API endpoints + frontend client)
 
-Progress: [█████░░░░░] 42% (v1.0 complete + 1/4 Phase 5)
+Progress: [█████░░░░░] 43% (v1.0 complete + 2/4 Phase 5)
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 8 (v1.0 + v2.0)
-- Average duration: ~21 min/plan
-- Total execution time: ~3.25 hours
+- Total plans completed: 9 (v1.0 + v2.0)
+- Average duration: ~19 min/plan
+- Total execution time: ~3.5 hours
 
 **By Phase:**
 
@@ -31,11 +31,11 @@ Progress: [█████░░░░░] 42% (v1.0 complete + 1/4 Phase 5)
 | 2. UI State & Timing Polish | 1 | ~20 min | 20 min |
 | 3. Multi-Directory Draft Sessions | 1 | ~20 min | 20 min |
 | 4. Shared Command Discovery | 2 | ~50 min | 25 min |
-| 5. Session Intelligence Foundations | 1 | ~14 min | 14 min |
+| 5. Session Intelligence Foundations | 2 | ~18 min | 9 min |
 
 **Recent Trend:**
-- Last 5 plans: [20, 20, 25, 25, 14]
-- Trend: Accelerating (recent avg ~21 min)
+- Last 5 plans: [20, 25, 25, 14, 4]
+- Trend: Accelerating (recent avg ~18 min)
 
 ## Accumulated Context
 
@@ -50,6 +50,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 - Tag names normalized to lowercase with case-insensitive uniqueness
 - Research recommends shipping Phases 5-8 as core v2.0, defer 9-10 if time constrained
 - RPI flow tracking is key differentiator vs. competitors (prioritize Phase 6)
+- Renamed FTS5 search method to searchSessionsFTS to preserve backward compatibility with existing title search (05-02)
 
 ### Pending Todos
 
@@ -65,9 +66,9 @@ None.
 ## Session Continuity
 
 Last session: 2026-02-08
-Stopped at: Completed 05-01 (backend schema with FTS5, tags, pins)
-Resume with: Plan 05-02 (API endpoints + frontend client setup)
+Stopped at: Completed 05-02 (API endpoints + frontend client)
+Resume with: Plan 05-03 (Search modal UI / Cmd+K spotlight)
 
 ---
 **v1.0 milestone:** 4 phases, 7 plans, 14 tasks shipped (2026-02-07)
-**v2.0 milestone:** In progress — Phase 5 started (1/4 plans complete)
+**v2.0 milestone:** In progress — Phase 5 started (2/4 plans complete)

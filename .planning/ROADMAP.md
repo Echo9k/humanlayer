@@ -72,7 +72,7 @@ Plans:
 
 Plans:
 - [x] 05-01-PLAN.md — Backend schema (FTS5, tags, pins) + store layer
-- [ ] 05-02-PLAN.md — API endpoints + frontend client setup
+- [x] 05-02-PLAN.md — API endpoints + frontend client setup
 - [ ] 05-03-PLAN.md — Search modal UI (Cmd+K spotlight)
 - [ ] 05-04-PLAN.md — Tags, pins, and filter bar UI
 
