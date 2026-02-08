@@ -121,6 +121,18 @@ interface StoreState {
   setSearchModalOpen: (open: boolean) => void
   toggleSearchModal: () => void
 
+  /* Tags, Pins, Filters (Phase 5) */
+  activeTagFilters: number[]
+  allTags: import('@/lib/daemon/types').Tag[]
+  sessionTags: Map<string, import('@/lib/daemon/types').Tag[]>
+  setActiveTagFilters: (tagIds: number[]) => void
+  addTagFilter: (tagId: number) => void
+  removeTagFilter: (tagId: number) => void
+  clearTagFilters: () => void
+  fetchAllTags: () => Promise<void>
+  fetchSessionTags: (sessionId: string) => Promise<import('@/lib/daemon/types').Tag[]>
+  refreshSessionTags: (sessionId: string) => Promise<void>
+
   /* Auto-scroll State */
   autoScrollEnabled: boolean
   setAutoScrollEnabled: (enabled: boolean) => void
@@ -1202,6 +1214,48 @@ export const useStore = create<StoreState>((set, get) => {
     isSearchModalOpen: false,
     setSearchModalOpen: (open: boolean) => set({ isSearchModalOpen: open }),
     toggleSearchModal: () => set(state => ({ isSearchModalOpen: !state.isSearchModalOpen })),
+
+    // Tags, Pins, Filters state (Phase 5)
+    activeTagFilters: [],
+    allTags: [],
+    sessionTags: new Map(),
+    setActiveTagFilters: (tagIds: number[]) => set({ activeTagFilters: tagIds }),
+    addTagFilter: (tagId: number) =>
+      set(state => ({
+        activeTagFilters: state.activeTagFilters.includes(tagId)
+          ? state.activeTagFilters
+          : [...state.activeTagFilters, tagId],
+      })),
+    removeTagFilter: (tagId: number) =>
+      set(state => ({
+        activeTagFilters: state.activeTagFilters.filter(id => id !== tagId),
+      })),
+    clearTagFilters: () => set({ activeTagFilters: [] }),
+    fetchAllTags: async () => {
+      try {
+        const tags = await daemonClient.listTags()
+        set({ allTags: tags })
+      } catch (error) {
+        logger.error('Failed to fetch tags:', error)
+      }
+    },
+    fetchSessionTags: async (sessionId: string) => {
+      try {
+        const tags = await daemonClient.getSessionTags(sessionId)
+        set(state => {
+          const newMap = new Map(state.sessionTags)
+          newMap.set(sessionId, tags)
+          return { sessionTags: newMap }
+        })
+        return tags
+      } catch (error) {
+        logger.error('Failed to fetch session tags:', error)
+        return []
+      }
+    },
+    refreshSessionTags: async (sessionId: string) => {
+      await get().fetchSessionTags(sessionId)
+    },
 
     // Auto-scroll state
     autoScrollEnabled: true, // Default to enabled

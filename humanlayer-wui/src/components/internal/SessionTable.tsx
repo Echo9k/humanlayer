@@ -29,6 +29,7 @@ import {
   Trash2,
   Archive,
   ArchiveRestore,
+  Star,
 } from 'lucide-react'
 import { SentryErrorBoundary } from '@/components/ErrorBoundary'
 import { getStatusTextClass } from '@/utils/component-utils'
@@ -58,6 +59,7 @@ import { showUndoToast } from '@/utils/undoToast'
 import { TOAST_IDS } from '@/constants/toastIds'
 import { groupSessionsByFolder, getShortFolderName } from '@/utils/sessionGrouping'
 import { SessionSortColumn, SortDirection } from '@/lib/preferences'
+import { TagChip } from './TagChip'
 
 interface SessionTableProps {
   sessions: Session[]
@@ -155,7 +157,18 @@ function SessionTableInner({
     bulkDeleteSessions,
     bulkRestoreSessions,
     updateSessionOptimistic,
+    sessionTags,
+    fetchSessionTags,
   } = useStore()
+
+  // Fetch session tags when sessions change
+  useEffect(() => {
+    sessions.forEach(session => {
+      if (!sessionTags.has(session.id)) {
+        fetchSessionTags(session.id)
+      }
+    })
+  }, [sessions, sessionTags, fetchSessionTags])
 
   // State for collapsed folder groups (only used when groupByFolder is enabled)
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(new Set())
@@ -1022,6 +1035,30 @@ function SessionTableInner({
               </div>
             </div>
           </TableCell>
+          <TableCell
+            className="w-[40px]"
+            onClick={e => {
+              e.stopPropagation()
+              daemonClient.togglePinSession(session.id).then(() => {
+                useStore.getState().refreshSessions()
+              })
+            }}
+          >
+            <div className="flex items-center justify-center">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div className="cursor-pointer">
+                    {session.pinned ? (
+                      <Star className="w-4 h-4 text-yellow-500" fill="currentColor" />
+                    ) : (
+                      <Star className="w-4 h-4 text-muted-foreground hover:text-yellow-500" />
+                    )}
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent>{session.pinned ? 'Unpin session' : 'Pin session'}</TooltipContent>
+              </Tooltip>
+            </div>
+          </TableCell>
           {isArchivedView && (
             <TableCell
               className="w-[40px]"
@@ -1141,15 +1178,26 @@ function SessionTableInner({
               </div>
             ) : (
               <div className="flex items-center gap-2 group">
-                <span>
-                  {renderHighlightedText(
-                    session.title ||
-                      session.summary ||
-                      (session.query ? truncate(session.query, 80) : '') ||
-                      truncate(extractTextFromEditorState(session.editorState), 80),
-                    session.id,
+                <div className="flex items-center gap-1 flex-wrap">
+                  <span>
+                    {renderHighlightedText(
+                      session.title ||
+                        session.summary ||
+                        (session.query ? truncate(session.query, 80) : '') ||
+                        truncate(extractTextFromEditorState(session.editorState), 80),
+                      session.id,
+                    )}
+                  </span>
+                  {/* Tag chips */}
+                  {(sessionTags.get(session.id) || []).slice(0, 3).map(tag => (
+                    <TagChip key={tag.id} tag={tag} size="sm" />
+                  ))}
+                  {(sessionTags.get(session.id) || []).length > 3 && (
+                    <span className="text-xs text-muted-foreground">
+                      +{(sessionTags.get(session.id) || []).length - 3}
+                    </span>
                   )}
-                </span>
+                </div>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -1235,7 +1283,8 @@ function SessionTableInner({
   )
 
   // Calculate column count for folder header colspan
-  const columnCount = isDraftsView ? 6 : 7
+  // Checkbox(1) + Pin(1) + Reviewed(0/1) + Status(0/1) + WorkingDir(0/1) + Title(1) + Model(1) + Created(1) + LastActivity(1)
+  const columnCount = isDraftsView ? 7 : 8
 
   // Get selected session objects for bulk operations
   const selectedSessionObjects = Array.from(selectedSessions)
@@ -1291,6 +1340,7 @@ function SessionTableInner({
           <Table ref={tableRef}>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-[40px]"></TableHead>
                 <TableHead className="w-[40px]"></TableHead>
                 {isArchivedView && (
                   <TableHead className="w-[40px]">

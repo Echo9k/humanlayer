@@ -30,6 +30,9 @@ import {
   SortDirection,
 } from '@/lib/preferences'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { TagFilterBar } from '@/components/internal/TagFilterBar'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 
 export function SessionTablePage() {
   const isSessionLauncherOpen = useSessionLauncher(state => state.isOpen)
@@ -181,14 +184,67 @@ export function SessionTablePage() {
 
   const sessions = useStore(state => state.sessions)
   const viewModeState = useStore(state => state.getViewMode)
+  const activeTagFilters = useStore(state => state.activeTagFilters)
+  const allTags = useStore(state => state.allTags)
+  const sessionTags = useStore(state => state.sessionTags)
+  const fetchAllTags = useStore(state => state.fetchAllTags)
+  const fetchSessionTags = useStore(state => state.fetchSessionTags)
+  const addTagFilter = useStore(state => state.addTagFilter)
+  const removeTagFilter = useStore(state => state.removeTagFilter)
+  const clearTagFilters = useStore(state => state.clearTagFilters)
+
+  // Pinned section collapse state
+  const [pinnedSectionCollapsed, setPinnedSectionCollapsed] = useState(false)
+
+  // Fetch all tags on mount
+  useEffect(() => {
+    fetchAllTags()
+  }, [fetchAllTags])
+
+  // Fetch session tags when sessions change
+  useEffect(() => {
+    sessions.forEach(session => {
+      if (!sessionTags.has(session.id)) {
+        fetchSessionTags(session.id)
+      }
+    })
+  }, [sessions, sessionTags, fetchSessionTags])
+
+  // Filter sessions by tags (AND logic)
+  const filterByTags = useCallback(
+    (sessionsToFilter: Session[]): Session[] => {
+      if (activeTagFilters.length === 0) return sessionsToFilter
+      return sessionsToFilter.filter(session => {
+        const tags = sessionTags.get(session.id) || []
+        return activeTagFilters.every(filterId => tags.some(tag => tag.id === filterId))
+      })
+    },
+    [activeTagFilters, sessionTags],
+  )
+
   const sortedSessions = useMemo(() => {
     // Filter out reviewed sessions in Archive view when hideReviewed is true
-    const filteredSessions =
+    let filteredSessions =
       viewModeState() === ViewMode.Archived && hideReviewed
         ? sessions.filter(s => !s.reviewed)
         : sessions
+
+    // Apply tag filtering
+    filteredSessions = filterByTags(filteredSessions)
+
     return sortSessions(filteredSessions)
-  }, [sessions, sortSessions, viewModeState, hideReviewed])
+  }, [sessions, sortSessions, viewModeState, hideReviewed, filterByTags])
+
+  // Split sessions into pinned and unpinned
+  const pinnedSessions = useMemo(
+    () => sortedSessions.filter(s => s.pinned),
+    [sortedSessions],
+  )
+  const unpinnedSessions = useMemo(
+    () => sortedSessions.filter(s => !s.pinned),
+    [sortedSessions],
+  )
+
   const sessionCounts = useStore(state => state.sessionCounts)
   const selectedSessions = useStore(state => state.selectedSessions)
   const clearSelection = useStore(state => state.clearSelection)
@@ -584,9 +640,77 @@ export function SessionTablePage() {
           )}
         </div>
       </nav>
+
+      {/* Tag Filter Bar */}
+      {allTags.length > 0 && (
+        <TagFilterBar
+          allTags={allTags}
+          activeFilters={activeTagFilters}
+          onAddFilter={addTagFilter}
+          onRemoveFilter={removeTagFilter}
+          onClearAll={clearTagFilters}
+        />
+      )}
+
       <div ref={tableRef} tabIndex={-1} className="focus:outline-none">
+        {/* Pinned Sessions Section */}
+        {pinnedSessions.length > 0 && (
+          <Collapsible open={!pinnedSectionCollapsed} onOpenChange={() => setPinnedSectionCollapsed(!pinnedSectionCollapsed)} className="mb-4">
+            <div className="flex items-center gap-2 mb-2">
+              <CollapsibleTrigger asChild>
+                <Button variant="ghost" size="sm" className="gap-1 px-2">
+                  {pinnedSectionCollapsed ? (
+                    <ChevronRight className="h-4 w-4" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" />
+                  )}
+                  <span className="text-sm font-medium">Pinned ({pinnedSessions.length})</span>
+                </Button>
+              </CollapsibleTrigger>
+            </div>
+            <CollapsibleContent>
+              <SessionTable
+                sessions={pinnedSessions}
+                handleFocusSession={session => {
+                  if (!shouldIgnoreMouseEvent()) {
+                    setFocusedSession(session)
+                    setFocusSource('mouse')
+                  }
+                }}
+                handleBlurSession={() => {
+                  if (!shouldIgnoreMouseEvent()) {
+                    setFocusedSession(null)
+                    setFocusSource(null)
+                  }
+                }}
+                handleActivateSession={handleActivateSession}
+                focusedSession={focusedSession}
+                handleFocusNextSession={focusNextSession}
+                handleFocusPreviousSession={focusPreviousSession}
+                searchText={undefined}
+                matchedSessions={undefined}
+                isArchivedView={viewMode === ViewMode.Archived}
+                isDraftsView={viewMode === ViewMode.Drafts}
+                onNavigateToSessions={() => setViewMode(ViewMode.Normal)}
+                onBypassPermissions={handleBypassPermissions}
+                groupByFolder={
+                  viewMode === ViewMode.Normal
+                    ? normalGroupByFolder
+                    : viewMode === ViewMode.Drafts
+                      ? draftsGroupByFolder
+                      : archiveGroupByFolder
+                }
+                sortColumn={sortColumn}
+                sortDirection={sortDirection}
+                onSortChange={handleSortChange}
+              />
+            </CollapsibleContent>
+          </Collapsible>
+        )}
+
+        {/* Unpinned Sessions Section */}
         <SessionTable
-          sessions={sortedSessions}
+          sessions={unpinnedSessions}
           handleFocusSession={session => {
             if (!shouldIgnoreMouseEvent()) {
               setFocusedSession(session)
