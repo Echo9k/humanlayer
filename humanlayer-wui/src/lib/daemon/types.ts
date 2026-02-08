@@ -45,6 +45,8 @@ export type { Approval, Agent } from '@humanlayer/hld-sdk'
 export interface Session extends SDKSession {
   additionalDirectories?: string[]
   _isDeleting?: boolean // Runtime flag for pessimistic delete UI state
+  pinned?: boolean // Phase 5: Session pinning
+  tags?: Tag[] // Phase 5: Session tags
 }
 
 // Export SDK ConversationEvent type directly
@@ -204,6 +206,16 @@ export interface DaemonClient {
 
   // Ephemeral chat (non-persistent AI queries)
   sendEphemeralChat(sessionId: string, request: EphemeralChatRequest): Promise<EphemeralChatResponse>
+
+  // Session Intelligence (Phase 5)
+  searchSessionsFTS(query: string, limit?: number): Promise<SearchResponse>
+  listTags(): Promise<Tag[]>
+  createTag(name: string, color?: string): Promise<Tag>
+  deleteTag(tagId: number): Promise<void>
+  getSessionTags(sessionId: string): Promise<Tag[]>
+  addTagToSession(sessionId: string, tagId: number): Promise<void>
+  removeTagFromSession(sessionId: string, tagId: number): Promise<void>
+  togglePinSession(sessionId: string): Promise<{ pinned: boolean }>
 }
 
 // Ephemeral Chat types
@@ -604,4 +616,35 @@ export interface CommitResponse {
   commitHashes: string[]
   branchCreated?: string
   error?: string
+}
+
+// =============================================================================
+// Session Intelligence Types (Phase 5)
+// =============================================================================
+
+export interface Tag {
+  id: number
+  name: string
+  color: string
+  created_at: string
+}
+
+export interface SearchResult {
+  id: string
+  session_name: string
+  summary: string | null
+  snippet: string
+  rank: number
+  pinned: boolean
+  archived: boolean
+  status: string
+  created_at: string
+  last_activity_at: string
+  tags: Tag[]
+}
+
+export interface SearchResponse {
+  results: SearchResult[]
+  query: string
+  total: number
 }

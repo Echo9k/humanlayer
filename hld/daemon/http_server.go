@@ -51,6 +51,8 @@ type HTTPServer struct {
 	agentHandlers        *handlers.AgentHandlers
 	ephemeralChatHandler *handlers.EphemeralChatHandler
 	gitHandler           *handlers.GitHandler
+	searchHandlers       *handlers.SearchHandlers
+	tagHandlers          *handlers.TagHandlers
 	approvalManager      approval.Manager
 	eventBus             bus.EventBus
 
@@ -100,6 +102,8 @@ func NewHTTPServer(
 	agentHandlers := handlers.NewAgentHandlers()
 	ephemeralChatHandler := handlers.NewEphemeralChatHandler(conversationStore)
 	gitHandler := handlers.NewGitHandler(conversationStore)
+	searchHandlers := handlers.NewSearchHandlers(conversationStore)
+	tagHandlers := handlers.NewTagHandlers(conversationStore)
 
 	return &HTTPServer{
 		config:               cfg,
@@ -115,6 +119,8 @@ func NewHTTPServer(
 		agentHandlers:        agentHandlers,
 		ephemeralChatHandler: ephemeralChatHandler,
 		gitHandler:           gitHandler,
+		searchHandlers:       searchHandlers,
+		tagHandlers:          tagHandlers,
 		approvalManager:      approvalManager,
 		eventBus:             eventBus,
 	}
@@ -150,6 +156,20 @@ func (s *HTTPServer) Start(ctx context.Context) error {
 
 	// Register config status endpoint
 	v1.GET("/config/status", s.configHandler.GetConfigStatus)
+
+	// Search endpoints (Phase 5: Session Intelligence)
+	v1.POST("/search/sessions", s.searchHandlers.HandleSearchSessions)
+
+	// Tag endpoints (Phase 5: Session Intelligence)
+	v1.GET("/tags", s.tagHandlers.HandleListTags)
+	v1.POST("/tags", s.tagHandlers.HandleCreateTag)
+	v1.DELETE("/tags/:tagId", s.tagHandlers.HandleDeleteTag)
+	v1.GET("/sessions/:id/tags", s.tagHandlers.HandleGetSessionTags)
+	v1.POST("/sessions/:id/tags/:tagId", s.tagHandlers.HandleAddTagToSession)
+	v1.DELETE("/sessions/:id/tags/:tagId", s.tagHandlers.HandleRemoveTagFromSession)
+
+	// Pin endpoints (Phase 5: Session Intelligence)
+	v1.POST("/sessions/:id/pin", s.tagHandlers.HandleTogglePin)
 
 	// MCP endpoint (Phase 5: with event-driven approvals)
 	mcpServer := mcp.NewMCPServer(s.approvalManager, s.eventBus)

@@ -901,6 +901,97 @@ export class HTTPDaemonClient implements IDaemonClient {
     return response.json()
   }
 
+  // ==========================================================================
+  // Session Intelligence (Phase 5)
+  // ==========================================================================
+
+  async searchSessionsFTS(query: string, limit = 20): Promise<import('./types').SearchResponse> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/search/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getDefaultHeaders() },
+      body: JSON.stringify({ query, limit }),
+    })
+    if (!response.ok) throw new Error(`Search failed: ${response.statusText}`)
+    return response.json()
+  }
+
+  async listTags(): Promise<import('./types').Tag[]> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/tags`, {
+      headers: getDefaultHeaders(),
+    })
+    if (!response.ok) throw new Error(`Failed to list tags: ${response.statusText}`)
+    const data = await response.json()
+    return data.tags || []
+  }
+
+  async createTag(name: string, color?: string): Promise<import('./types').Tag> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/tags`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getDefaultHeaders() },
+      body: JSON.stringify({ name, color }),
+    })
+    if (!response.ok) throw new Error(`Failed to create tag: ${response.statusText}`)
+    return response.json()
+  }
+
+  async deleteTag(tagId: number): Promise<void> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/tags/${tagId}`, {
+      method: 'DELETE',
+      headers: getDefaultHeaders(),
+    })
+    if (!response.ok) throw new Error(`Failed to delete tag: ${response.statusText}`)
+  }
+
+  async getSessionTags(sessionId: string): Promise<import('./types').Tag[]> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/tags`, {
+      headers: getDefaultHeaders(),
+    })
+    if (!response.ok) throw new Error(`Failed to get session tags: ${response.statusText}`)
+    const data = await response.json()
+    return data.tags || []
+  }
+
+  async addTagToSession(sessionId: string, tagId: number): Promise<void> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/tags/${tagId}`, {
+      method: 'POST',
+      headers: getDefaultHeaders(),
+    })
+    if (!response.ok) throw new Error(`Failed to add tag: ${response.statusText}`)
+  }
+
+  async removeTagFromSession(sessionId: string, tagId: number): Promise<void> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/tags/${tagId}`, {
+      method: 'DELETE',
+      headers: getDefaultHeaders(),
+    })
+    if (!response.ok) throw new Error(`Failed to remove tag: ${response.statusText}`)
+  }
+
+  async togglePinSession(sessionId: string): Promise<{ pinned: boolean }> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/pin`, {
+      method: 'POST',
+      headers: getDefaultHeaders(),
+    })
+    if (!response.ok) throw new Error(`Failed to toggle pin: ${response.statusText}`)
+    return response.json()
+  }
+
   private async ensureConnected(): Promise<void> {
     if (!this.connected) {
       await this.connect()
