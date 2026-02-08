@@ -80,6 +80,10 @@ type ConversationStore interface {
 	TogglePinSession(ctx context.Context, sessionID string) error
 	SetPinSession(ctx context.Context, sessionID string, pinned bool) error
 
+	// RPI Stage operations
+	UpdateRPIStage(ctx context.Context, sessionID string, stage string, source string) error
+	DetectAndUpdateRPIStage(ctx context.Context, sessionID string) (string, error)
+
 	// Database lifecycle
 	Close() error
 }
@@ -135,6 +139,10 @@ type Session struct {
 	DeletedAt                           *time.Time // Soft delete timestamp
 	Pinned                              bool       `db:"pinned"` // Pin session to top of list
 
+	// RPI (Research-Plan-Implement) stage tracking
+	RPIStage       string `db:"rpi_stage"`        // research, plan, implement, review, complete
+	RPIStageSource string `db:"rpi_stage_source"` // auto, manual
+
 	// Proxy configuration
 	ProxyEnabled       bool   `db:"proxy_enabled"`
 	ProxyBaseURL       string `db:"proxy_base_url"`
@@ -183,6 +191,9 @@ type SessionUpdate struct {
 	WorkingDir *string `db:"working_dir"`
 	// Editor state field (JSON blob)
 	EditorState *string `db:"editor_state"`
+	// RPI stage fields
+	RPIStage       *string `db:"rpi_stage"`
+	RPIStageSource *string `db:"rpi_stage_source"`
 }
 
 // ConversationEvent represents a single event in a conversation

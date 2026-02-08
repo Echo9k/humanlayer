@@ -1488,6 +1488,55 @@ func (s *SQLiteStore) applyMigrations() error {
 		slog.Info("Migration 26 applied successfully")
 	}
 
+	// Migration 27: Add RPI stage tracking columns
+	if currentVersion < 27 {
+		slog.Info("Applying migration 27: Add RPI stage tracking columns")
+
+		// Check if rpi_stage column already exists for idempotency
+		var rpiStageExists int
+		err := s.db.QueryRow(`
+			SELECT COUNT(*) FROM pragma_table_info('sessions') WHERE name='rpi_stage'
+		`).Scan(&rpiStageExists)
+		if err != nil {
+			return fmt.Errorf("failed to check rpi_stage column: %w", err)
+		}
+
+		if rpiStageExists == 0 {
+			_, err = s.db.Exec(`
+				ALTER TABLE sessions ADD COLUMN rpi_stage TEXT DEFAULT 'research'
+					CHECK(rpi_stage IN ('research', 'plan', 'implement', 'review', 'complete'))
+			`)
+			if err != nil {
+				return fmt.Errorf("failed to add rpi_stage column: %w", err)
+			}
+
+			_, err = s.db.Exec(`
+				ALTER TABLE sessions ADD COLUMN rpi_stage_source TEXT DEFAULT 'auto'
+					CHECK(rpi_stage_source IN ('auto', 'manual'))
+			`)
+			if err != nil {
+				return fmt.Errorf("failed to add rpi_stage_source column: %w", err)
+			}
+
+			_, err = s.db.Exec(`
+				CREATE INDEX IF NOT EXISTS idx_sessions_rpi_stage ON sessions(rpi_stage)
+			`)
+			if err != nil {
+				return fmt.Errorf("failed to create rpi_stage index: %w", err)
+			}
+		}
+
+		_, err = s.db.Exec(`
+			INSERT OR IGNORE INTO schema_version (version, description)
+			VALUES (27, 'Add RPI stage tracking')
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to record migration 27: %w", err)
+		}
+
+		slog.Info("Migration 27 applied successfully")
+	}
+
 	return nil
 }
 
@@ -1545,14 +1594,14 @@ func (s *SQLiteStore) validateSchema() error {
 		return fmt.Errorf("schema validation failed: sessions_fts table missing")
 	}
 
-	// Validate schema version is at least 26
+	// Validate schema version is at least 27
 	var currentVersion int
 	err = s.db.QueryRow("SELECT MAX(version) FROM schema_version").Scan(&currentVersion)
 	if err != nil {
 		return fmt.Errorf("failed to get schema version: %w", err)
 	}
-	if currentVersion < 26 {
-		return fmt.Errorf("schema validation failed: version %d is less than required 26", currentVersion)
+	if currentVersion < 27 {
+		return fmt.Errorf("schema validation failed: version %d is less than required 27", currentVersion)
 	}
 
 	slog.Info("Schema validation successful",
@@ -1841,7 +1890,8 @@ func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Sessio
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 			duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned,
+			rpi_stage, rpi_stage_source
 		FROM sessions WHERE id = ?
 	`
 
@@ -1873,6 +1923,7 @@ func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Sessio
 		&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 		&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
 		&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
+		&session.RPIStage, &session.RPIStageSource,
 	)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("session not found: %s", sessionID)
@@ -1978,7 +2029,8 @@ func (s *SQLiteStore) GetSessionByRunID(ctx context.Context, runID string) (*Ses
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 			duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned,
+			rpi_stage, rpi_stage_source
 		FROM sessions
 		WHERE run_id = ?
 	`
@@ -2011,6 +2063,7 @@ func (s *SQLiteStore) GetSessionByRunID(ctx context.Context, runID string) (*Ses
 		&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 		&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
 		&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
+		&session.RPIStage, &session.RPIStageSource,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil // No session found
@@ -2116,7 +2169,8 @@ func (s *SQLiteStore) ListSessions(ctx context.Context) ([]*Session, error) {
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 		duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned,
+			rpi_stage, rpi_stage_source
 		FROM sessions
 		WHERE deleted_at IS NULL
 		ORDER BY pinned DESC, last_activity_at DESC
@@ -2158,6 +2212,7 @@ func (s *SQLiteStore) ListSessions(ctx context.Context) ([]*Session, error) {
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
 			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
+			&session.RPIStage, &session.RPIStageSource,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -2276,7 +2331,8 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 			duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned,
+			rpi_stage, rpi_stage_source
 		FROM sessions
 		WHERE 1=1
 		AND NOT EXISTS (
@@ -2340,6 +2396,7 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
 			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
+			&session.RPIStage, &session.RPIStageSource,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -2457,7 +2514,8 @@ func (s *SQLiteStore) GetExpiredDangerousPermissionsSessions(ctx context.Context
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 		duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at, pinned,
+			rpi_stage, rpi_stage_source
 		FROM sessions
 		WHERE dangerously_skip_permissions = 1
 			AND dangerously_skip_permissions_expires_at IS NOT NULL
@@ -2503,6 +2561,7 @@ func (s *SQLiteStore) GetExpiredDangerousPermissionsSessions(ctx context.Context
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
 			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
+			&session.RPIStage, &session.RPIStageSource,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -3604,6 +3663,7 @@ func (s *SQLiteStore) SearchSessionsFTS(ctx context.Context, query string, limit
 			s.dangerously_skip_permissions, s.dangerously_skip_permissions_expires_at, s.dangerously_skip_permissions_timeout_ms,
 			s.proxy_enabled, s.proxy_base_url, s.proxy_model_override, s.proxy_api_key, 
 			s.additional_directories, s.editor_state, s.deleted_at, s.pinned,
+			s.rpi_stage, s.rpi_stage_source,
 			snippet(sessions_fts, -1, '<mark>', '</mark>', '...', 20) as snippet,
 			bm25(sessions_fts, 10.0, 5.0, 1.0, 3.0) as rank
 		FROM sessions_fts
@@ -3652,6 +3712,7 @@ func (s *SQLiteStore) SearchSessionsFTS(ctx context.Context, query string, limit
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
 			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
+			&session.RPIStage, &session.RPIStageSource,
 			&snippet, &rank,
 		)
 		if err != nil {
@@ -3891,7 +3952,8 @@ func (s *SQLiteStore) GetSessionsByTag(ctx context.Context, tagID int64) ([]*Ses
 			s.auto_accept_edits, s.archived, s.reviewed,
 			s.dangerously_skip_permissions, s.dangerously_skip_permissions_expires_at, s.dangerously_skip_permissions_timeout_ms,
 			s.proxy_enabled, s.proxy_base_url, s.proxy_model_override, s.proxy_api_key, 
-			s.additional_directories, s.editor_state, s.deleted_at, s.pinned
+			s.additional_directories, s.editor_state, s.deleted_at, s.pinned,
+			s.rpi_stage, s.rpi_stage_source
 		FROM sessions s
 		JOIN session_tags st ON s.id = st.session_id
 		WHERE st.tag_id = ? AND s.deleted_at IS NULL
@@ -3934,6 +3996,7 @@ func (s *SQLiteStore) GetSessionsByTag(ctx context.Context, tagID int64) ([]*Ses
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
 			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt, &session.Pinned,
+			&session.RPIStage, &session.RPIStageSource,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -4052,15 +4115,72 @@ func (s *SQLiteStore) SetPinSession(ctx context.Context, sessionID string, pinne
 	if err != nil {
 		return fmt.Errorf("failed to set pin session: %w", err)
 	}
-	
+
 	rows, err := result.RowsAffected()
 	if err != nil {
 		return fmt.Errorf("failed to get rows affected: %w", err)
 	}
-	
+
 	if rows == 0 {
 		return fmt.Errorf("session not found: %s", sessionID)
 	}
-	
+
 	return nil
+}
+
+// UpdateRPIStage updates the RPI stage for a session
+func (s *SQLiteStore) UpdateRPIStage(ctx context.Context, sessionID string, stage string, source string) error {
+	validStages := map[string]bool{
+		"research": true, "plan": true, "implement": true,
+		"review": true, "complete": true,
+	}
+	if !validStages[stage] {
+		return fmt.Errorf("invalid RPI stage: %s", stage)
+	}
+	validSources := map[string]bool{"auto": true, "manual": true}
+	if !validSources[source] {
+		return fmt.Errorf("invalid RPI stage source: %s", source)
+	}
+	_, err := s.db.ExecContext(ctx,
+		"UPDATE sessions SET rpi_stage = ?, rpi_stage_source = ? WHERE id = ?",
+		stage, source, sessionID,
+	)
+	return err
+}
+
+// DetectAndUpdateRPIStage analyzes conversation events and updates the RPI stage
+func (s *SQLiteStore) DetectAndUpdateRPIStage(ctx context.Context, sessionID string) (string, error) {
+	// Check if stage source is manual — respect manual overrides
+	var currentStage, currentSource string
+	err := s.db.QueryRowContext(ctx,
+		"SELECT COALESCE(rpi_stage, 'research'), COALESCE(rpi_stage_source, 'auto') FROM sessions WHERE id = ?",
+		sessionID,
+	).Scan(&currentStage, &currentSource)
+	if err != nil {
+		return "", fmt.Errorf("failed to get current RPI stage: %w", err)
+	}
+
+	// Do not auto-detect if manually overridden
+	if currentSource == "manual" {
+		return currentStage, nil
+	}
+
+	// Fetch recent conversation events
+	events, err := s.GetSessionConversation(ctx, sessionID)
+	if err != nil {
+		return "", fmt.Errorf("failed to get conversation events: %w", err)
+	}
+
+	// Detect stage
+	newStage := DetectRPIStage(events, currentStage)
+
+	// Update only if stage changed
+	if currentStage != newStage {
+		err = s.UpdateRPIStage(ctx, sessionID, newStage, "auto")
+		if err != nil {
+			return "", fmt.Errorf("failed to update RPI stage: %w", err)
+		}
+	}
+
+	return newStage, nil
 }

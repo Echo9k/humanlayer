@@ -285,6 +285,16 @@ func (m *MockStore) SetPinSession(ctx context.Context, sessionID string, pinned 
 	return args.Error(0)
 }
 
+func (m *MockStore) UpdateRPIStage(ctx context.Context, sessionID string, stage string, source string) error {
+	args := m.Called(ctx, sessionID, stage, source)
+	return args.Error(0)
+}
+
+func (m *MockStore) DetectAndUpdateRPIStage(ctx context.Context, sessionID string) (string, error) {
+	args := m.Called(ctx, sessionID)
+	return args.String(0), args.Error(1)
+}
+
 func (m *MockStore) Close() error {
 	args := m.Called()
 	return args.Error(0)
