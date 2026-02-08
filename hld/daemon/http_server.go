@@ -53,6 +53,7 @@ type HTTPServer struct {
 	gitHandler           *handlers.GitHandler
 	searchHandlers       *handlers.SearchHandlers
 	tagHandlers          *handlers.TagHandlers
+	rpiHandlers          *handlers.RPIHandlers
 	approvalManager      approval.Manager
 	eventBus             bus.EventBus
 
@@ -104,6 +105,7 @@ func NewHTTPServer(
 	gitHandler := handlers.NewGitHandler(conversationStore)
 	searchHandlers := handlers.NewSearchHandlers(conversationStore)
 	tagHandlers := handlers.NewTagHandlers(conversationStore)
+	rpiHandlers := handlers.NewRPIHandlers(conversationStore)
 
 	return &HTTPServer{
 		config:               cfg,
@@ -121,6 +123,7 @@ func NewHTTPServer(
 		gitHandler:           gitHandler,
 		searchHandlers:       searchHandlers,
 		tagHandlers:          tagHandlers,
+		rpiHandlers:          rpiHandlers,
 		approvalManager:      approvalManager,
 		eventBus:             eventBus,
 	}
@@ -170,6 +173,11 @@ func (s *HTTPServer) Start(ctx context.Context) error {
 
 	// Pin endpoints (Phase 5: Session Intelligence)
 	v1.POST("/sessions/:id/pin", s.tagHandlers.HandleTogglePin)
+
+	// RPI Stage endpoints (Phase 6: RPI Flow Visibility)
+	v1.PUT("/sessions/:id/rpi-stage", s.rpiHandlers.HandleUpdateRPIStage)
+	v1.POST("/sessions/:id/rpi-stage/detect", s.rpiHandlers.HandleDetectRPIStage)
+	v1.POST("/sessions/:id/rpi-stage/reset", s.rpiHandlers.HandleResetRPIStageToAuto)
 
 	// MCP endpoint (Phase 5: with event-driven approvals)
 	mcpServer := mcp.NewMCPServer(s.approvalManager, s.eventBus)
