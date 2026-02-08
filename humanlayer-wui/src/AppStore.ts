@@ -116,6 +116,11 @@ interface StoreState {
   ephemeralChatFullTakeover: boolean
   setEphemeralChatFullTakeover: (takeover: boolean) => void
 
+  /* Search Modal */
+  isSearchModalOpen: boolean
+  setSearchModalOpen: (open: boolean) => void
+  toggleSearchModal: () => void
+
   /* Auto-scroll State */
   autoScrollEnabled: boolean
   setAutoScrollEnabled: (enabled: boolean) => void
@@ -1192,6 +1197,11 @@ export const useStore = create<StoreState>((set, get) => {
       set({ ephemeralChatWidth: Math.min(80, Math.max(20, width)) }),
     ephemeralChatFullTakeover: false,
     setEphemeralChatFullTakeover: (takeover: boolean) => set({ ephemeralChatFullTakeover: takeover }),
+
+    // Search Modal state
+    isSearchModalOpen: false,
+    setSearchModalOpen: (open: boolean) => set({ isSearchModalOpen: open }),
+    toggleSearchModal: () => set(state => ({ isSearchModalOpen: !state.isSearchModalOpen })),
 
     // Auto-scroll state
     autoScrollEnabled: true, // Default to enabled

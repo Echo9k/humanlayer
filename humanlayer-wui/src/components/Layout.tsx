@@ -26,6 +26,7 @@ import { SettingsDialog } from '@/components/SettingsDialog'
 import { OptInTelemetryModal } from '@/components/OptInTelemetryModal'
 import { SessionLauncher } from '@/components/SessionLauncher'
 import { useSessionLauncher, useSessionLauncherHotkeys } from '@/hooks/useSessionLauncher'
+import { SearchModal } from '@/components/SearchModal'
 import { useDaemonConnection } from '@/hooks/useDaemonConnection'
 import { useStore } from '@/AppStore'
 import { useSessionSubscriptions } from '@/hooks/useSubscriptions'
@@ -1121,6 +1122,9 @@ export function Layout() {
 
       {/* Session Launcher Modal */}
       <SessionLauncher isOpen={isOpen} onClose={close} />
+
+      {/* Search Modal (Cmd+K) */}
+      <SearchModal />
 
       {/* Hotkey Panel */}
       <HotkeyPanel open={isHotkeyPanelOpen} onOpenChange={setHotkeyPanelOpen} />
