@@ -1268,6 +1268,226 @@ func (s *SQLiteStore) applyMigrations() error {
 		slog.Info("Migration 25 applied successfully")
 	}
 
+	// Migration 26: Add FTS5 search, tags, and pinning support
+	if currentVersion < 26 {
+		slog.Info("Applying migration 26: Add FTS5 search, tags, and pinning support")
+
+		// Check if pinned column already exists for idempotency
+		var pinnedExists int
+		err := s.db.QueryRow(`
+			SELECT COUNT(*) FROM pragma_table_info('sessions')
+			WHERE name = 'pinned'
+		`).Scan(&pinnedExists)
+		if err != nil {
+			return fmt.Errorf("failed to check for pinned column: %w", err)
+		}
+
+		if pinnedExists == 0 {
+			// Add pinned column to sessions table
+			_, err = s.db.Exec(`ALTER TABLE sessions ADD COLUMN pinned BOOLEAN DEFAULT FALSE`)
+			if err != nil {
+				return fmt.Errorf("failed to add pinned column: %w", err)
+			}
+		}
+
+		// Create index on pinned column (partial index for TRUE values only)
+		_, err = s.db.Exec(`
+			CREATE INDEX IF NOT EXISTS idx_sessions_pinned
+			ON sessions(pinned) WHERE pinned = TRUE
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to create pinned index: %w", err)
+		}
+
+		// Create tags table
+		_, err = s.db.Exec(`
+			CREATE TABLE IF NOT EXISTS tags (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+				color TEXT NOT NULL,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to create tags table: %w", err)
+		}
+
+		_, err = s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_tags_name ON tags(name)`)
+		if err != nil {
+			return fmt.Errorf("failed to create tags name index: %w", err)
+		}
+
+		// Create session_tags junction table
+		_, err = s.db.Exec(`
+			CREATE TABLE IF NOT EXISTS session_tags (
+				session_id TEXT NOT NULL,
+				tag_id INTEGER NOT NULL,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				PRIMARY KEY (session_id, tag_id),
+				FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
+				FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
+			)
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to create session_tags table: %w", err)
+		}
+
+		_, err = s.db.Exec(`
+			CREATE INDEX IF NOT EXISTS idx_session_tags_session ON session_tags(session_id)
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to create session_tags session index: %w", err)
+		}
+
+		_, err = s.db.Exec(`
+			CREATE INDEX IF NOT EXISTS idx_session_tags_tag ON session_tags(tag_id)
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to create session_tags tag index: %w", err)
+		}
+
+		// Check if FTS5 virtual table already exists
+		var ftsExists int
+		err = s.db.QueryRow(`
+			SELECT COUNT(*) FROM sqlite_master
+			WHERE type='table' AND name='sessions_fts'
+		`).Scan(&ftsExists)
+		if err != nil {
+			return fmt.Errorf("failed to check for FTS5 table: %w", err)
+		}
+
+		if ftsExists == 0 {
+			// Create FTS5 virtual table WITHOUT external content (FTS5 will store its own data)
+			// External content pattern is complex with triggers, so we use standard FTS5
+			_, err = s.db.Exec(`
+				CREATE VIRTUAL TABLE sessions_fts USING fts5(
+					session_id UNINDEXED,
+					session_name,
+					session_summary,
+					conversation_content,
+					tag_names,
+					tokenize='porter unicode61 remove_diacritics 0',
+					prefix='2 3'
+				)
+			`)
+			if err != nil {
+				return fmt.Errorf("failed to create FTS5 table: %w", err)
+			}
+		}
+
+		// Create FTS5 sync triggers (use IF NOT EXISTS for idempotency)
+		_, err = s.db.Exec(`
+			CREATE TRIGGER IF NOT EXISTS sessions_fts_insert AFTER INSERT ON sessions BEGIN
+				INSERT INTO sessions_fts(session_id, session_name, session_summary, conversation_content, tag_names)
+				VALUES (
+					new.id,
+					new.query,
+					COALESCE(new.summary, ''),
+					'',
+					''
+				);
+			END
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to create sessions_fts_insert trigger: %w", err)
+		}
+
+		_, err = s.db.Exec(`
+			CREATE TRIGGER IF NOT EXISTS sessions_fts_update AFTER UPDATE ON sessions BEGIN
+				DELETE FROM sessions_fts WHERE session_id = old.id;
+				INSERT INTO sessions_fts(session_id, session_name, session_summary, conversation_content, tag_names)
+				VALUES (
+					new.id,
+					new.query,
+					COALESCE(new.summary, ''),
+					COALESCE((SELECT GROUP_CONCAT(ce.content, ' ') FROM conversation_events ce WHERE ce.session_id = new.id AND ce.content IS NOT NULL), ''),
+					COALESCE((SELECT GROUP_CONCAT(t.name, ' ') FROM session_tags st JOIN tags t ON st.tag_id = t.id WHERE st.session_id = new.id), '')
+				);
+			END
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to create sessions_fts_update trigger: %w", err)
+		}
+
+		_, err = s.db.Exec(`
+			CREATE TRIGGER IF NOT EXISTS sessions_fts_delete AFTER DELETE ON sessions BEGIN
+				DELETE FROM sessions_fts WHERE session_id = old.id;
+			END
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to create sessions_fts_delete trigger: %w", err)
+		}
+
+		// Trigger to update conversation_content when conversation events are added
+		_, err = s.db.Exec(`
+			CREATE TRIGGER IF NOT EXISTS conversation_fts_update AFTER INSERT ON conversation_events BEGIN
+				DELETE FROM sessions_fts WHERE session_id = new.session_id;
+				INSERT INTO sessions_fts(session_id, session_name, session_summary, conversation_content, tag_names)
+				SELECT s.id, s.query, COALESCE(s.summary, ''),
+					COALESCE((SELECT GROUP_CONCAT(ce.content, ' ') FROM conversation_events ce WHERE ce.session_id = s.id AND ce.content IS NOT NULL), ''),
+					COALESCE((SELECT GROUP_CONCAT(t.name, ' ') FROM session_tags st JOIN tags t ON st.tag_id = t.id WHERE st.session_id = s.id), '')
+				FROM sessions s WHERE s.id = new.session_id;
+			END
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to create conversation_fts_update trigger: %w", err)
+		}
+
+		// Triggers to update tag_names when tags are added/removed
+		_, err = s.db.Exec(`
+			CREATE TRIGGER IF NOT EXISTS session_tags_fts_insert AFTER INSERT ON session_tags BEGIN
+				DELETE FROM sessions_fts WHERE session_id = new.session_id;
+				INSERT INTO sessions_fts(session_id, session_name, session_summary, conversation_content, tag_names)
+				SELECT s.id, s.query, COALESCE(s.summary, ''),
+					COALESCE((SELECT GROUP_CONCAT(ce.content, ' ') FROM conversation_events ce WHERE ce.session_id = s.id AND ce.content IS NOT NULL), ''),
+					COALESCE((SELECT GROUP_CONCAT(t.name, ' ') FROM session_tags st JOIN tags t ON st.tag_id = t.id WHERE st.session_id = s.id), '')
+				FROM sessions s WHERE s.id = new.session_id;
+			END
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to create session_tags_fts_insert trigger: %w", err)
+		}
+
+		_, err = s.db.Exec(`
+			CREATE TRIGGER IF NOT EXISTS session_tags_fts_delete AFTER DELETE ON session_tags BEGIN
+				DELETE FROM sessions_fts WHERE session_id = old.session_id;
+				INSERT INTO sessions_fts(session_id, session_name, session_summary, conversation_content, tag_names)
+				SELECT s.id, s.query, COALESCE(s.summary, ''),
+					COALESCE((SELECT GROUP_CONCAT(ce.content, ' ') FROM conversation_events ce WHERE ce.session_id = s.id AND ce.content IS NOT NULL), ''),
+					COALESCE((SELECT GROUP_CONCAT(t.name, ' ') FROM session_tags st JOIN tags t ON st.tag_id = t.id WHERE st.session_id = s.id), '')
+				FROM sessions s WHERE s.id = old.session_id;
+			END
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to create session_tags_fts_delete trigger: %w", err)
+		}
+
+		// Populate FTS5 index for existing sessions (one-time backfill)
+		if ftsExists == 0 {
+			_, err = s.db.Exec(`
+				INSERT INTO sessions_fts(session_id, session_name, session_summary, conversation_content, tag_names)
+				SELECT s.id, s.query, COALESCE(s.summary, ''),
+					COALESCE((SELECT GROUP_CONCAT(ce.content, ' ') FROM conversation_events ce WHERE ce.session_id = s.id AND ce.content IS NOT NULL), ''),
+					''
+				FROM sessions s WHERE s.deleted_at IS NULL
+			`)
+			if err != nil {
+				return fmt.Errorf("failed to backfill FTS5 index: %w", err)
+			}
+		}
+
+		// Record migration
+		_, err = s.db.Exec(`
+			INSERT INTO schema_version (version, description)
+			VALUES (26, 'Add FTS5 search, tags, and pinning support')
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to record migration 26: %w", err)
+		}
+
+		slog.Info("Migration 26 applied successfully")
+	}
+
 	return nil
 }
 
@@ -1299,20 +1519,48 @@ func (s *SQLiteStore) validateSchema() error {
 		return fmt.Errorf("schema validation failed: additional_directories column missing")
 	}
 
-	// Validate schema version is at least 19
+	// Validate pinned column exists
+	var pinnedExists int
+	err = s.db.QueryRow(`
+		SELECT COUNT(*) FROM pragma_table_info('sessions')
+		WHERE name = 'pinned'
+	`).Scan(&pinnedExists)
+	if err != nil {
+		return fmt.Errorf("failed to validate pinned column: %w", err)
+	}
+	if pinnedExists == 0 {
+		return fmt.Errorf("schema validation failed: pinned column missing")
+	}
+
+	// Validate FTS5 table exists
+	var ftsExists int
+	err = s.db.QueryRow(`
+		SELECT COUNT(*) FROM sqlite_master
+		WHERE type='table' AND name='sessions_fts'
+	`).Scan(&ftsExists)
+	if err != nil {
+		return fmt.Errorf("failed to validate FTS5 table: %w", err)
+	}
+	if ftsExists == 0 {
+		return fmt.Errorf("schema validation failed: sessions_fts table missing")
+	}
+
+	// Validate schema version is at least 26
 	var currentVersion int
 	err = s.db.QueryRow("SELECT MAX(version) FROM schema_version").Scan(&currentVersion)
 	if err != nil {
 		return fmt.Errorf("failed to get schema version: %w", err)
 	}
-	if currentVersion < 19 {
-		return fmt.Errorf("schema validation failed: version %d is less than required 19", currentVersion)
+	if currentVersion < 26 {
+		return fmt.Errorf("schema validation failed: version %d is less than required 26", currentVersion)
 	}
 
 	slog.Info("Schema validation successful",
 		"version", currentVersion,
 		"user_settings_table", "present",
-		"additional_directories_column", "present")
+		"additional_directories_column", "present",
+		"pinned_column", "present",
+		"fts5_table", "present")
 
 	return nil
 }
@@ -1461,6 +1709,10 @@ func (s *SQLiteStore) UpdateSession(ctx context.Context, sessionID string, updat
 	if updates.Reviewed != nil {
 		setParts = append(setParts, "reviewed = ?")
 		args = append(args, *updates.Reviewed)
+	}
+	if updates.Pinned != nil {
+		setParts = append(setParts, "pinned = ?")
+		args = append(args, *updates.Pinned)
 	}
 	// Handle proxy field updates
 	if updates.ProxyEnabled != nil {

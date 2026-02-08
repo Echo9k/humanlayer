@@ -116,6 +116,7 @@ type Session struct {
 	Archived                            bool       // New field for session archiving
 	Reviewed                            bool       // New field for marking sessions as reviewed/checked
 	DeletedAt                           *time.Time // Soft delete timestamp
+	Pinned                              bool       `db:"pinned"` // Pin session to top of list
 
 	// Proxy configuration
 	ProxyEnabled       bool   `db:"proxy_enabled"`
@@ -154,6 +155,7 @@ type SessionUpdate struct {
 	ModelID                             *string // Full model identifier
 	Archived                            *bool   // New field for updating archived status
 	Reviewed                            *bool   // New field for updating reviewed status
+	Pinned                              *bool   `db:"pinned"` // Update pin status
 	AdditionalDirectories               *string `db:"additional_directories"`
 	// New proxy fields
 	ProxyEnabled       *bool   `db:"proxy_enabled"`
