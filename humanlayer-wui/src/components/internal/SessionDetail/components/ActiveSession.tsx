@@ -31,6 +31,8 @@ import { EphemeralChatPanel } from './EphemeralChatPanel'
 import { SessionStrip } from './SessionStrip'
 import { usePostHogTracking } from '@/hooks/usePostHogTracking'
 import { POSTHOG_EVENTS } from '@/lib/telemetry/events'
+import { TagChip } from '@/components/internal/TagChip'
+import { TagInput } from '@/components/internal/TagInput'
 
 // Import hooks
 import { useSessionActions } from '../hooks/useSessionActions'
@@ -75,6 +77,18 @@ export function ActiveSession({ session, onClose }: ActiveSessionProps) {
   const responseEditor = useStore(state => state.responseEditor)
   const isEditingSessionTitle = useStore(state => state.isEditingSessionTitle)
   const setIsEditingSessionTitle = useStore(state => state.setIsEditingSessionTitle)
+
+  // Session tags
+  const sessionTags = useStore(state => state.sessionTags.get(session.id)) || []
+  const fetchSessionTags = useStore(state => state.fetchSessionTags)
+  const refreshSessionTags = useStore(state => state.refreshSessionTags)
+
+  // Fetch session tags on mount
+  useEffect(() => {
+    if (session.id) {
+      fetchSessionTags(session.id)
+    }
+  }, [session.id, fetchSessionTags])
 
   // Ephemeral chat state
   const isEphemeralChatOpen = useStore(state => state.isEphemeralChatOpen)
@@ -951,6 +965,30 @@ export function ActiveSession({ session, onClose }: ActiveSessionProps) {
             sessionStatus={session.status}
             onForkPreview={handleForkPreview}
             onForkCancel={handleForkCancel}
+          />
+        </div>
+
+        {/* Tags Section */}
+        <div className="flex items-center gap-2 px-1 min-h-[28px]">
+          <div className="flex flex-wrap items-center gap-1">
+            {sessionTags.map(tag => (
+              <TagChip
+                key={tag.id}
+                tag={tag}
+                size="md"
+                onRemove={() => {
+                  daemonClient
+                    .removeTagFromSession(session.id, tag.id)
+                    .then(() => refreshSessionTags(session.id))
+                }}
+              />
+            ))}
+          </div>
+          <TagInput
+            sessionId={session.id}
+            existingTags={sessionTags}
+            onTagsChanged={() => refreshSessionTags(session.id)}
+            compact={false}
           />
         </div>
 
