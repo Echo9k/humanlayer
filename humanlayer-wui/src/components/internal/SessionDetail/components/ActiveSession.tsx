@@ -33,6 +33,7 @@ import { usePostHogTracking } from '@/hooks/usePostHogTracking'
 import { POSTHOG_EVENTS } from '@/lib/telemetry/events'
 import { TagChip } from '@/components/internal/TagChip'
 import { TagInput } from '@/components/internal/TagInput'
+import { RPIStepper } from '@/components/internal/RPIStepper'
 
 // Import hooks
 import { useSessionActions } from '../hooks/useSessionActions'
@@ -83,12 +84,24 @@ export function ActiveSession({ session, onClose }: ActiveSessionProps) {
   const fetchSessionTags = useStore(state => state.fetchSessionTags)
   const refreshSessionTags = useStore(state => state.refreshSessionTags)
 
+  // RPI Flow (Phase 6)
+  const updateRPIStage = useStore(state => state.updateRPIStage)
+  const resetRPIStageToAuto = useStore(state => state.resetRPIStageToAuto)
+  const detectRPIStage = useStore(state => state.detectRPIStage)
+
   // Fetch session tags on mount
   useEffect(() => {
     if (session.id) {
       fetchSessionTags(session.id)
     }
   }, [session.id, fetchSessionTags])
+
+  // Auto-detect RPI stage when session detail loads (only if not manual)
+  useEffect(() => {
+    if (session.id && session.rpiStageSource !== 'manual') {
+      detectRPIStage(session.id)
+    }
+  }, [session.id, detectRPIStage, session.rpiStageSource])
 
   // Ephemeral chat state
   const isEphemeralChatOpen = useStore(state => state.isEphemeralChatOpen)
@@ -989,6 +1002,16 @@ export function ActiveSession({ session, onClose }: ActiveSessionProps) {
             existingTags={sessionTags}
             onTagsChanged={() => refreshSessionTags(session.id)}
             compact={false}
+          />
+        </div>
+
+        {/* RPI Flow Stepper (Phase 6) */}
+        <div className="px-1 py-1">
+          <RPIStepper
+            currentStage={session.rpiStage || 'research'}
+            stageSource={session.rpiStageSource}
+            onStageClick={stage => updateRPIStage(session.id, stage)}
+            onResetToAuto={() => resetRPIStageToAuto(session.id)}
           />
         </div>
 

@@ -60,6 +60,7 @@ import { TOAST_IDS } from '@/constants/toastIds'
 import { groupSessionsByFolder, getShortFolderName } from '@/utils/sessionGrouping'
 import { SessionSortColumn, SortDirection } from '@/lib/preferences'
 import { TagChip } from './TagChip'
+import { RPIBadge } from './RPIBadge'
 
 interface SessionTableProps {
   sessions: Session[]
@@ -1179,6 +1180,8 @@ function SessionTableInner({
             ) : (
               <div className="flex items-center gap-2 group">
                 <div className="flex items-center gap-1 flex-wrap">
+                  {/* RPI stage badge */}
+                  <RPIBadge stage={session.rpiStage || 'research'} />
                   <span>
                     {renderHighlightedText(
                       session.title ||

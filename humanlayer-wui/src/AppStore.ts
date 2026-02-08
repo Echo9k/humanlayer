@@ -1,4 +1,4 @@
-import type { Session, SessionStatus } from '@/lib/daemon/types'
+import type { Session, SessionStatus, RPIStage } from '@/lib/daemon/types'
 import { ViewMode } from '@/lib/daemon/types'
 import { create } from 'zustand'
 import { daemonClient } from '@/lib/daemon'
@@ -132,6 +132,11 @@ interface StoreState {
   fetchAllTags: () => Promise<void>
   fetchSessionTags: (sessionId: string) => Promise<import('@/lib/daemon/types').Tag[]>
   refreshSessionTags: (sessionId: string) => Promise<void>
+
+  /* RPI Flow (Phase 6) */
+  updateRPIStage: (sessionId: string, stage: RPIStage) => Promise<void>
+  detectRPIStage: (sessionId: string) => Promise<void>
+  resetRPIStageToAuto: (sessionId: string) => Promise<void>
 
   /* Auto-scroll State */
   autoScrollEnabled: boolean
@@ -1255,6 +1260,46 @@ export const useStore = create<StoreState>((set, get) => {
     },
     refreshSessionTags: async (sessionId: string) => {
       await get().fetchSessionTags(sessionId)
+    },
+
+    // RPI Flow (Phase 6)
+    updateRPIStage: async (sessionId: string, stage: RPIStage) => {
+      const client = daemonClient
+      if (!client) return
+      await client.updateRPIStage(sessionId, stage)
+
+      // Optimistically update local state
+      set(state => ({
+        sessions: state.sessions.map(s =>
+          s.id === sessionId ? { ...s, rpiStage: stage, rpiStageSource: 'manual' as const } : s
+        ),
+      }))
+    },
+
+    detectRPIStage: async (sessionId: string) => {
+      const client = daemonClient
+      if (!client) return
+      const result = await client.detectRPIStage(sessionId)
+
+      // Update local state with detected stage
+      set(state => ({
+        sessions: state.sessions.map(s =>
+          s.id === sessionId ? { ...s, rpiStage: result.stage } : s
+        ),
+      }))
+    },
+
+    resetRPIStageToAuto: async (sessionId: string) => {
+      const client = daemonClient
+      if (!client) return
+      const result = await client.resetRPIStageToAuto(sessionId)
+
+      // Update local state
+      set(state => ({
+        sessions: state.sessions.map(s =>
+          s.id === sessionId ? { ...s, rpiStage: result.stage, rpiStageSource: 'auto' as const } : s
+        ),
+      }))
     },
 
     // Auto-scroll state
