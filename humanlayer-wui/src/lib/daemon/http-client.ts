@@ -25,6 +25,8 @@ import type {
   HealthCheckResponse,
   Session,
   ConfigStatus,
+  RPIStage,
+  RPIStageSource,
 } from './types'
 import { transformSDKSession } from './types'
 
@@ -989,6 +991,53 @@ export class HTTPDaemonClient implements IDaemonClient {
       headers: getDefaultHeaders(),
     })
     if (!response.ok) throw new Error(`Failed to toggle pin: ${response.statusText}`)
+    return response.json()
+  }
+
+  // ==========================================================================
+  // RPI Flow (Phase 6)
+  // ==========================================================================
+
+  async updateRPIStage(sessionId: string, stage: RPIStage): Promise<{ success: boolean; stage: RPIStage; source: RPIStageSource }> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/rpi-stage`, {
+      method: 'PUT',
+      headers: {
+        ...getDefaultHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ stage }),
+    })
+    if (!response.ok) {
+      throw new Error(`Failed to update RPI stage: ${response.statusText}`)
+    }
+    return response.json()
+  }
+
+  async detectRPIStage(sessionId: string): Promise<{ success: boolean; stage: RPIStage }> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/rpi-stage/detect`, {
+      method: 'POST',
+      headers: getDefaultHeaders(),
+    })
+    if (!response.ok) {
+      throw new Error(`Failed to detect RPI stage: ${response.statusText}`)
+    }
+    return response.json()
+  }
+
+  async resetRPIStageToAuto(sessionId: string): Promise<{ success: boolean; stage: RPIStage; source: RPIStageSource }> {
+    await this.ensureConnected()
+    const baseUrl = await getDaemonUrl()
+    const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/rpi-stage/reset`, {
+      method: 'POST',
+      headers: getDefaultHeaders(),
+    })
+    if (!response.ok) {
+      throw new Error(`Failed to reset RPI stage: ${response.statusText}`)
+    }
     return response.json()
   }
 

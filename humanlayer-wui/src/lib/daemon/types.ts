@@ -47,6 +47,8 @@ export interface Session extends SDKSession {
   _isDeleting?: boolean // Runtime flag for pessimistic delete UI state
   pinned?: boolean // Phase 5: Session pinning
   tags?: Tag[] // Phase 5: Session tags
+  rpiStage?: RPIStage // Phase 6: RPI flow stage
+  rpiStageSource?: RPIStageSource // Phase 6: auto or manual
 }
 
 // Export SDK ConversationEvent type directly
@@ -216,6 +218,11 @@ export interface DaemonClient {
   addTagToSession(sessionId: string, tagId: number): Promise<void>
   removeTagFromSession(sessionId: string, tagId: number): Promise<void>
   togglePinSession(sessionId: string): Promise<{ pinned: boolean }>
+
+  // RPI Flow (Phase 6)
+  updateRPIStage(sessionId: string, stage: RPIStage): Promise<{ success: boolean; stage: RPIStage; source: RPIStageSource }>
+  detectRPIStage(sessionId: string): Promise<{ success: boolean; stage: RPIStage }>
+  resetRPIStageToAuto(sessionId: string): Promise<{ success: boolean; stage: RPIStage; source: RPIStageSource }>
 }
 
 // Ephemeral Chat types
@@ -648,3 +655,10 @@ export interface SearchResponse {
   query: string
   total: number
 }
+
+// =============================================================================
+// RPI Flow Types (Phase 6)
+// =============================================================================
+
+export type RPIStage = 'research' | 'plan' | 'implement' | 'review' | 'complete'
+export type RPIStageSource = 'auto' | 'manual'
