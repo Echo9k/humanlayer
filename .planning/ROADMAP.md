@@ -71,7 +71,7 @@ Plans:
 **Plans**: 4 plans
 
 Plans:
-- [ ] 05-01-PLAN.md — Backend schema (FTS5, tags, pins) + store layer
+- [x] 05-01-PLAN.md — Backend schema (FTS5, tags, pins) + store layer
 - [ ] 05-02-PLAN.md — API endpoints + frontend client setup
 - [ ] 05-03-PLAN.md — Search modal UI (Cmd+K spotlight)
 - [ ] 05-04-PLAN.md — Tags, pins, and filter bar UI
@@ -163,7 +163,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 2. UI State & Timing Polish | v1.0 | 1/1 | Complete | 2026-02-07 |
 | 3. Multi-Directory Draft Sessions | v1.0 | 1/1 | Complete | 2026-02-07 |
 | 4. Shared Command Discovery | v1.0 | 2/2 | Complete | 2026-02-07 |
-| 5. Session Intelligence Foundations | v2.0 | 0/4 | Planned | - |
+| 5. Session Intelligence Foundations | v2.0 | 1/4 | In progress | - |
 | 6. RPI Flow Visibility | v2.0 | 0/TBD | Not started | - |
 | 7. Session Metadata & Alignment | v2.0 | 0/TBD | Not started | - |
 | 8. UX Polish | v2.0 | 0/TBD | Not started | - |
