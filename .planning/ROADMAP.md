@@ -86,11 +86,11 @@ Plans:
   3. User can manually override stage when auto-detection is wrong
   4. User sees visual progress stepper in session view showing which stage is active
   5. Session list shows at-a-glance RPI stage indicator for quick scanning
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 06-01: TBD
-- [ ] 06-02: TBD
+- [ ] 06-01-PLAN.md — Backend schema (migration 27), store methods, RPI detector, and HTTP API
+- [ ] 06-02-PLAN.md — Frontend types, RPIBadge, RPIStepper, and view integration
 
 #### Phase 7: Session Metadata & Alignment
 **Goal**: Users can document sessions and review AI's decision-making process
@@ -164,7 +164,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 3. Multi-Directory Draft Sessions | v1.0 | 1/1 | Complete | 2026-02-07 |
 | 4. Shared Command Discovery | v1.0 | 2/2 | Complete | 2026-02-07 |
 | 5. Session Intelligence Foundations | v2.0 | 4/4 | Complete | 2026-02-08 |
-| 6. RPI Flow Visibility | v2.0 | 0/TBD | Not started | - |
+| 6. RPI Flow Visibility | v2.0 | 0/2 | Not started | - |
 | 7. Session Metadata & Alignment | v2.0 | 0/TBD | Not started | - |
 | 8. UX Polish | v2.0 | 0/TBD | Not started | - |
 | 9. Context Management | v2.0 | 0/TBD | Not started | - |
