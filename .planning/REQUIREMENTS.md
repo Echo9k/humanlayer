@@ -101,47 +101,56 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SRCH-01 | — | Pending |
-| SRCH-02 | — | Pending |
-| SRCH-03 | — | Pending |
-| SRCH-04 | — | Pending |
-| TAG-01 | — | Pending |
-| TAG-02 | — | Pending |
-| TAG-03 | — | Pending |
-| TAG-04 | — | Pending |
-| PIN-01 | — | Pending |
-| PIN-02 | — | Pending |
-| PIN-03 | — | Pending |
-| NOTE-01 | — | Pending |
-| NOTE-02 | — | Pending |
-| NOTE-03 | — | Pending |
-| RPI-01 | — | Pending |
-| RPI-02 | — | Pending |
-| RPI-03 | — | Pending |
-| RPI-04 | — | Pending |
-| RPI-05 | — | Pending |
-| ALIGN-01 | — | Pending |
-| ALIGN-02 | — | Pending |
-| ALIGN-03 | — | Pending |
-| COMP-01 | — | Pending |
-| COMP-02 | — | Pending |
-| COMP-03 | — | Pending |
-| COMP-04 | — | Pending |
-| PROV-01 | — | Pending |
-| PROV-02 | — | Pending |
-| PROV-03 | — | Pending |
-| PROV-04 | — | Pending |
-| UXP-01 | — | Pending |
-| UXP-02 | — | Pending |
-| UXP-03 | — | Pending |
-| UXP-04 | — | Pending |
-| UXP-05 | — | Pending |
+| SRCH-01 | Phase 5 | Pending |
+| SRCH-02 | Phase 5 | Pending |
+| SRCH-03 | Phase 5 | Pending |
+| SRCH-04 | Phase 5 | Pending |
+| TAG-01 | Phase 5 | Pending |
+| TAG-02 | Phase 5 | Pending |
+| TAG-03 | Phase 5 | Pending |
+| TAG-04 | Phase 5 | Pending |
+| PIN-01 | Phase 5 | Pending |
+| PIN-02 | Phase 5 | Pending |
+| PIN-03 | Phase 5 | Pending |
+| NOTE-01 | Phase 7 | Pending |
+| NOTE-02 | Phase 7 | Pending |
+| NOTE-03 | Phase 7 | Pending |
+| RPI-01 | Phase 6 | Pending |
+| RPI-02 | Phase 6 | Pending |
+| RPI-03 | Phase 6 | Pending |
+| RPI-04 | Phase 6 | Pending |
+| RPI-05 | Phase 6 | Pending |
+| ALIGN-01 | Phase 7 | Pending |
+| ALIGN-02 | Phase 7 | Pending |
+| ALIGN-03 | Phase 7 | Pending |
+| COMP-01 | Phase 9 | Pending |
+| COMP-02 | Phase 9 | Pending |
+| COMP-03 | Phase 9 | Pending |
+| COMP-04 | Phase 9 | Pending |
+| PROV-01 | Phase 10 | Pending |
+| PROV-02 | Phase 10 | Pending |
+| PROV-03 | Phase 10 | Pending |
+| PROV-04 | Phase 10 | Pending |
+| UXP-01 | Phase 8 | Pending |
+| UXP-02 | Phase 8 | Pending |
+| UXP-03 | Phase 8 | Pending |
+| UXP-04 | Phase 7 | Pending |
+| UXP-05 | Phase 8 | Pending |
 
 **Coverage:**
 - v2.0 requirements: 35 total
-- Mapped to phases: 0
-- Unmapped: 35
+- Mapped to phases: 35
+- Unmapped: 0
+- Coverage: 100%
+
+**Phase Distribution:**
+- Phase 5 (Session Intelligence Foundations): 11 requirements
+- Phase 6 (RPI Flow Visibility): 5 requirements
+- Phase 7 (Session Metadata & Alignment): 7 requirements
+- Phase 8 (UX Polish): 4 requirements
+- Phase 9 (Context Management): 4 requirements
+- Phase 10 (Provider Expansion): 4 requirements
 
 ---
 *Requirements defined: 2026-02-07*
-*Last updated: 2026-02-07 after initial definition*
+*Last updated: 2026-02-07 after roadmap creation*
