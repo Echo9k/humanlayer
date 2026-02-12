@@ -35,13 +35,19 @@
 
 **Requirements:** SAFE-01, SAFE-02, SAFE-03
 
+**Plans:** 2 plans
+
+Plans:
+- [ ] 05-01-PLAN.md — File locking for settings writes + minimal env construction for subprocess isolation
+- [ ] 05-02-PLAN.md — Database migration backfill for cli_backend + LaunchError struct for typed errors
+
 **Success Criteria:**
 1. Two Gemini sessions launched within 100ms of each other both succeed with correct MCP registration
 2. Session environment variables remain isolated—launching session B while session A runs does not leak HUMANLAYER_SESSION_ID between them
 3. Existing sessions in database show cli_backend='claude' after migration, new sessions default to 'claude' when backend unspecified
 4. Launch failures return structured errors with categories (binary_not_found, permission_denied, start_failed, config_invalid) that downstream code can handle programmatically
 
-**Status:** Pending
+**Status:** Planned
 
 ---
 
@@ -106,7 +112,7 @@
 | 2. UI State & Timing Polish | v1.0 | 1/1 | Complete | 2026-02-07 |
 | 3. Multi-Directory Draft Sessions | v1.0 | 1/1 | Complete | 2026-02-07 |
 | 4. Shared Command Discovery | v1.0 | 2/2 | Complete | 2026-02-07 |
-| 5. Concurrent Safety | v1.1 | 0/0 | Pending | — |
+| 5. Concurrent Safety | v1.1 | 0/2 | Planned | — |
 | 6. Error Visibility | v1.1 | 0/0 | Pending | — |
 | 7. Multi-Backend Health | v1.1 | 0/0 | Pending | — |
 | 8. User Communication | v1.1 | 0/0 | Pending | — |
@@ -140,5 +146,5 @@ All 14 v1.1 requirements mapped to phases:
 
 ---
 
-*Last updated: 2026-02-12 (v1.1 roadmap created)*
-*Next: /gsd:plan-phase 5*
+*Last updated: 2026-02-12 (Phase 5 planned)*
+*Next: /gsd:execute-phase 5*
