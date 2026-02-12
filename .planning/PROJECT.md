@@ -2,7 +2,7 @@
 
 ## What This Is
 
-CodeLayer is an agentic coding tool that manages AI coding sessions (currently Claude Code) through a desktop UI. Its core strength is iterative brainstorming — looping between user and AI to refine ideas before implementation. v1.0 shipped reliability fixes and UX consistency improvements that make the brainstorming loop smooth and predictable.
+CodeLayer is an agentic coding tool that manages AI coding sessions (Claude Code and Gemini CLI) through a desktop UI. Its core strength is iterative brainstorming — looping between user and AI to refine ideas before implementation. v1.0 shipped reliability and UX improvements; v1.1 adds Gemini CLI as an alternative backend with the same launch/manage/display pattern.
 
 ## Core Value
 
@@ -31,6 +31,17 @@ The brainstorming loop — users can iterate on ideas with AI across multiple ro
 
 ### Active
 
+## Current Milestone: v1.1 Gemini CLI Backend
+
+**Goal:** Harden, optimize, and polish the Gemini CLI backend integration for production readiness.
+
+**Target features:**
+- Health reporting includes Gemini availability
+- Clear error UX when Gemini CLI is not installed
+- Integration testing for Gemini launch flow
+- Efficient backend detection and initialization
+- Production-ready UX for backend selection and session display
+
 - [ ] Gemini CLI as an alternative session backend (same launch/manage pattern as Claude Code)
 
 ### Out of Scope
@@ -48,6 +59,14 @@ Tech stack: Tauri + React frontend, Go daemon (hld), TypeScript CLI (hlyr).
 Initial development showed strong velocity — 7 plans across 4 phases in ~3 hours.
 Codebase map at `.planning/codebase/` with full architecture documentation.
 
+v1.1 Gemini CLI core implementation exists on `v1.1-gemini-cli` branch:
+- `geminicli-go/` — Go SDK with client, stream adapter, MCP settings management
+- Session manager routes launches by backend, dual client initialization
+- Database migration 29 adds `cli_backend` column, all CRUD updated
+- API (OpenAPI + RPC) supports `cli_backend` field throughout
+- Frontend: backend dropdown in draft form, model selector adapts, "G" badge, status bar
+- 1,219 lines across 26 files — core plumbing complete, needs hardening
+
 ## Constraints
 
 - **Tech stack**: Must work within existing Tauri + React + Go architecture — no framework changes
@@ -59,7 +78,10 @@ Codebase map at `.planning/codebase/` with full architecture documentation.
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
 | Bug fixes before features | Stabilize existing UX before adding new capabilities | Good — smooth foundation for feature work |
-| Gemini CLI same pattern as Claude Code | Consistent session management, simpler codebase | — Pending (next milestone) |
+| Gemini CLI same pattern as Claude Code | Consistent session management, simpler codebase | ◆ In progress (v1.1) |
+| Stream adapter maps Gemini events to claudecode format | Unified event interface, no session manager changes | — Pending |
+| MCP auto-registration via ~/.gemini/settings.json | Zero-config setup, same pattern as Claude | — Pending |
+| Environment variable injection for session context | Gemini doesn't support --mcp-config flag | — Pending |
 | Shared commands over per-directory | Users want commands available everywhere, not just per-project | Good — aggregation mode with toggle |
 | Soft delete with deleted_at timestamp | Enables undo/restore and future TTL cleanup | Good — clean reversible deletion |
 | Pessimistic delete with 1 silent retry | Prevents premature UI removal on transient failures | Good — reliable UX |
@@ -72,4 +94,4 @@ Codebase map at `.planning/codebase/` with full architecture documentation.
 | SDK client over raw fetch | API consistency and type safety | Good — cleaner code |
 
 ---
-*Last updated: 2026-02-07 after v1.0 milestone*
+*Last updated: 2026-02-12 after v1.1 milestone start*

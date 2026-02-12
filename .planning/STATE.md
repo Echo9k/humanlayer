@@ -2,19 +2,17 @@
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-02-07)
+See: .planning/PROJECT.md (updated 2026-02-12)
 
 **Core value:** The brainstorming loop — users can iterate on ideas with AI across multiple rounds until the concept is polished and ready to implement.
-**Current focus:** Planning next milestone
+**Current focus:** v1.1 Gemini CLI Backend — hardening, efficiency, UX improvements
 
 ## Current Position
 
-Phase: Next milestone not yet started
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-02-07 — v1.0 milestone complete
-
-Progress: [█████████████████] 100% (v1.0 shipped)
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-02-12 — Milestone v1.1 started
 
 ## Accumulated Context
 
@@ -22,6 +20,7 @@ Progress: [█████████████████] 100% (v1.0 shipp
 
 Decisions are logged in PROJECT.md Key Decisions table.
 All v1.0 decisions reviewed and marked with outcomes.
+v1.1 decisions being tracked as implementation progresses.
 
 ### Pending Todos
 
@@ -29,13 +28,14 @@ None.
 
 ### Blockers/Concerns
 
-None — all v1.0 blockers resolved.
+- Core Gemini CLI implementation exists on branch but uncommitted to planning artifacts
+- Need to assess which existing changes need hardening vs are production-ready
 
 ## Session Continuity
 
-Last session: 2026-02-07 (v1.0 milestone completion)
-Stopped at: Milestone archived, ready for next milestone
-Resume with: /gsd:new-milestone
+Last session: 2026-02-12 (v1.1 milestone initialization)
+Stopped at: Defining requirements
+Resume with: Continue requirement definition
 
 ---
 *v1.0 milestone complete: 4 phases, 7 plans, 14 tasks shipped*
