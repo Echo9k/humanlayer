@@ -86,8 +86,8 @@ Plans:
 **Plans:** 2 plans
 
 Plans:
-- [ ] 07-01-PLAN.md — OpenAPI schema + codegen + Gemini timeout + SessionManager GetHealthStatus with cached multi-backend checks
-- [ ] 07-02-PLAN.md — GetHealth handler rewrite + multi-backend tests + frontend unavailable status support
+- [x] 07-01-PLAN.md — OpenAPI schema + codegen + Gemini timeout + SessionManager GetHealthStatus with cached multi-backend checks
+- [x] 07-02-PLAN.md — GetHealth handler rewrite + multi-backend tests + frontend unavailable status support
 
 **Success Criteria:**
 1. GET /api/v1/health returns status "ok" when both backends available, "degraded" when one missing, "unavailable" when both missing
@@ -95,7 +95,7 @@ Plans:
 3. Removing Gemini binary and calling health endpoint shows degraded status within 10 seconds (cache TTL)
 4. Health check with one backend taking >5s to respond doesn't block entire endpoint—cached result used, status reported as "degraded" during timeout
 
-**Status:** Pending
+**Status:** Complete (2026-02-12)
 
 ---
 
@@ -126,10 +126,10 @@ Plans:
 | 4. Shared Command Discovery | v1.0 | 2/2 | Complete | 2026-02-07 |
 | 5. Concurrent Safety | v1.1 | 2/2 | Complete | 2026-02-12 |
 | 6. Error Visibility | v1.1 | 2/2 | Complete | 2026-02-12 |
-| 7. Multi-Backend Health | v1.1 | 0/2 | Pending | — |
+| 7. Multi-Backend Health | v1.1 | 2/2 | Complete | 2026-02-12 |
 | 8. User Communication | v1.1 | 0/0 | Pending | — |
 
-**v1.1 Progress:** 50% (7/14 requirements complete)
+**v1.1 Progress:** 79% (11/14 requirements complete)
 
 ---
 
@@ -158,5 +158,5 @@ All 14 v1.1 requirements mapped to phases:
 
 ---
 
-*Last updated: 2026-02-13 (Phase 7 planned)*
-*Next: /gsd:execute-phase 7*
+*Last updated: 2026-02-12 (Phase 7 complete)*
+*Next: /gsd:plan-phase 8*
