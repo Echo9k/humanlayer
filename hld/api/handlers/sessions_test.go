@@ -706,11 +706,19 @@ func TestSessionHandlers_GetHealth(t *testing.T) {
 	handlers := handlers.NewSessionHandlers(mockManager, mockStore, mockApprovalManager)
 	router := setupTestRouter(t, handlers, nil, nil)
 
-	t.Run("health check returns ok", func(t *testing.T) {
-		// Expect the new method calls
-		mockManager.EXPECT().IsClaudeAvailable().Return(true).Times(1)
-		mockManager.EXPECT().GetClaudeBinaryPath().Return("/usr/local/bin/claude").Times(1)
-		mockManager.EXPECT().GetClaudeVersion().Return("1.0.110", nil).Times(1)
+	t.Run("both backends available returns ok", func(t *testing.T) {
+		// Mock GetHealthStatus returning both backends available
+		claudeInfo := &session.BackendHealthInfo{
+			Available: true,
+			Path:      "/usr/local/bin/claude",
+			Version:   "1.0.110",
+		}
+		geminiInfo := &session.BackendHealthInfo{
+			Available: true,
+			Path:      "/usr/local/bin/gemini",
+			Version:   "0.5.1",
+		}
+		mockManager.EXPECT().GetHealthStatus().Return("ok", claudeInfo, geminiInfo).Times(1)
 
 		w := makeRequest(t, router, "GET", "/api/v1/health", nil)
 
@@ -719,19 +727,28 @@ func TestSessionHandlers_GetHealth(t *testing.T) {
 
 		assert.Equal(t, api.Ok, resp.Status)
 		assert.NotEmpty(t, resp.Version)
-		// Check dependencies are populated
 		assert.NotNil(t, resp.Dependencies)
-		if resp.Dependencies != nil && resp.Dependencies.Claude != nil {
-			assert.True(t, resp.Dependencies.Claude.Available)
-			assert.NotNil(t, resp.Dependencies.Claude.Path)
-		}
+		assert.NotNil(t, resp.Dependencies.Claude)
+		assert.True(t, resp.Dependencies.Claude.Available)
+		assert.NotNil(t, resp.Dependencies.Claude.Version)
+		assert.Equal(t, "1.0.110", *resp.Dependencies.Claude.Version)
+		assert.NotNil(t, resp.Dependencies.Gemini)
+		assert.True(t, resp.Dependencies.Gemini.Available)
+		assert.NotNil(t, resp.Dependencies.Gemini.Version)
+		assert.Equal(t, "0.5.1", *resp.Dependencies.Gemini.Version)
 	})
 
-	t.Run("health check returns degraded when claude unavailable", func(t *testing.T) {
-		// Expect the new method calls
-		mockManager.EXPECT().IsClaudeAvailable().Return(false).Times(1)
-		mockManager.EXPECT().GetClaudeBinaryPath().Return("").Times(1)
-		// GetClaudeVersion is not called when Claude is not available
+	t.Run("claude only returns degraded", func(t *testing.T) {
+		claudeInfo := &session.BackendHealthInfo{
+			Available: true,
+			Path:      "/usr/local/bin/claude",
+			Version:   "1.0.110",
+		}
+		geminiInfo := &session.BackendHealthInfo{
+			Available: false,
+			Error:     "gemini CLI not found in PATH or configured location",
+		}
+		mockManager.EXPECT().GetHealthStatus().Return("degraded", claudeInfo, geminiInfo).Times(1)
 
 		w := makeRequest(t, router, "GET", "/api/v1/health", nil)
 
@@ -740,12 +757,93 @@ func TestSessionHandlers_GetHealth(t *testing.T) {
 
 		assert.Equal(t, api.Degraded, resp.Status)
 		assert.NotEmpty(t, resp.Version)
-		// Check dependencies are populated
 		assert.NotNil(t, resp.Dependencies)
-		if resp.Dependencies != nil && resp.Dependencies.Claude != nil {
-			assert.False(t, resp.Dependencies.Claude.Available)
-			assert.NotNil(t, resp.Dependencies.Claude.Error)
+		assert.NotNil(t, resp.Dependencies.Claude)
+		assert.True(t, resp.Dependencies.Claude.Available)
+		assert.NotNil(t, resp.Dependencies.Gemini)
+		assert.False(t, resp.Dependencies.Gemini.Available)
+		assert.NotNil(t, resp.Dependencies.Gemini.Error)
+	})
+
+	t.Run("gemini only returns degraded", func(t *testing.T) {
+		claudeInfo := &session.BackendHealthInfo{
+			Available: false,
+			Error:     "claude CLI not found in PATH or common locations",
 		}
+		geminiInfo := &session.BackendHealthInfo{
+			Available: true,
+			Path:      "/usr/local/bin/gemini",
+			Version:   "0.5.1",
+		}
+		mockManager.EXPECT().GetHealthStatus().Return("degraded", claudeInfo, geminiInfo).Times(1)
+
+		w := makeRequest(t, router, "GET", "/api/v1/health", nil)
+
+		var resp api.HealthResponse
+		assertJSONResponse(t, w, 200, &resp)
+
+		assert.Equal(t, api.Degraded, resp.Status)
+		assert.NotEmpty(t, resp.Version)
+		assert.NotNil(t, resp.Dependencies)
+		assert.NotNil(t, resp.Dependencies.Claude)
+		assert.False(t, resp.Dependencies.Claude.Available)
+		assert.NotNil(t, resp.Dependencies.Gemini)
+		assert.True(t, resp.Dependencies.Gemini.Available)
+	})
+
+	t.Run("neither backend available returns unavailable", func(t *testing.T) {
+		claudeInfo := &session.BackendHealthInfo{
+			Available: false,
+			Error:     "claude CLI not found in PATH or common locations",
+		}
+		geminiInfo := &session.BackendHealthInfo{
+			Available: false,
+			Error:     "gemini CLI not found in PATH or configured location",
+		}
+		mockManager.EXPECT().GetHealthStatus().Return("unavailable", claudeInfo, geminiInfo).Times(1)
+
+		w := makeRequest(t, router, "GET", "/api/v1/health", nil)
+
+		var resp api.HealthResponse
+		assertJSONResponse(t, w, 200, &resp)
+
+		assert.Equal(t, api.Unavailable, resp.Status)
+		assert.NotEmpty(t, resp.Version)
+		assert.NotNil(t, resp.Dependencies)
+		assert.NotNil(t, resp.Dependencies.Claude)
+		assert.False(t, resp.Dependencies.Claude.Available)
+		assert.NotNil(t, resp.Dependencies.Gemini)
+		assert.False(t, resp.Dependencies.Gemini.Available)
+	})
+
+	t.Run("version error does not affect availability", func(t *testing.T) {
+		claudeInfo := &session.BackendHealthInfo{
+			Available:    true,
+			Path:         "/usr/local/bin/claude",
+			VersionError: "Version check timed out after 5 seconds",
+		}
+		geminiInfo := &session.BackendHealthInfo{
+			Available: true,
+			Path:      "/usr/local/bin/gemini",
+			Version:   "0.5.1",
+		}
+		mockManager.EXPECT().GetHealthStatus().Return("ok", claudeInfo, geminiInfo).Times(1)
+
+		w := makeRequest(t, router, "GET", "/api/v1/health", nil)
+
+		var resp api.HealthResponse
+		assertJSONResponse(t, w, 200, &resp)
+
+		assert.Equal(t, api.Ok, resp.Status)
+		assert.NotEmpty(t, resp.Version)
+		assert.NotNil(t, resp.Dependencies)
+		assert.NotNil(t, resp.Dependencies.Claude)
+		assert.True(t, resp.Dependencies.Claude.Available)
+		assert.NotNil(t, resp.Dependencies.Claude.VersionError)
+		assert.Nil(t, resp.Dependencies.Claude.Version) // Version should be nil when there's an error
+		assert.NotNil(t, resp.Dependencies.Gemini)
+		assert.True(t, resp.Dependencies.Gemini.Available)
+		assert.NotNil(t, resp.Dependencies.Gemini.Version)
 	})
 }
 
