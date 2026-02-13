@@ -179,6 +179,33 @@ func tryLoginShell() string {
 	return ""
 }
 
+// buildMinimalEnv constructs a minimal environment with only PATH, HOME, USER, TERM
+// plus session-specific variables to prevent leakage between concurrent sessions.
+func buildMinimalEnv(sessionVars map[string]string) []string {
+	env := []string{}
+
+	// Add essential environment variables
+	if path := os.Getenv("PATH"); path != "" {
+		env = append(env, "PATH="+path)
+	}
+	if home := os.Getenv("HOME"); home != "" {
+		env = append(env, "HOME="+home)
+	}
+	if user := os.Getenv("USER"); user != "" {
+		env = append(env, "USER="+user)
+	}
+	if term := os.Getenv("TERM"); term != "" {
+		env = append(env, "TERM="+term)
+	}
+
+	// Add session-specific variables
+	for key, value := range sessionVars {
+		env = append(env, key+"="+value)
+	}
+
+	return env
+}
+
 // buildArgs converts SessionConfig into command line arguments
 func (c *Client) buildArgs(config SessionConfig) ([]string, error) {
 	args := []string{}
@@ -320,13 +347,8 @@ func (c *Client) Launch(config SessionConfig) (*Session, error) {
 	log.Printf("Executing Claude command: %s %v", c.claudePath, args)
 	cmd := exec.Command(c.claudePath, args...)
 
-	// Set environment variables if specified
-	if len(config.Env) > 0 {
-		cmd.Env = os.Environ() // Start with current environment
-		for key, value := range config.Env {
-			cmd.Env = append(cmd.Env, fmt.Sprintf("%s=%s", key, value))
-		}
-	}
+	// Always use minimal env construction to prevent variable leakage between concurrent sessions
+	cmd.Env = buildMinimalEnv(config.Env)
 
 	// Set working directory if specified
 	if config.WorkingDir != "" {
