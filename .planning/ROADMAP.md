@@ -107,12 +107,18 @@ Plans:
 
 **Requirements:** UX-01, UX-02, UX-03
 
+**Plans:** 2 plans
+
+Plans:
+- [ ] 08-01-PLAN.md — useBackendHealth hook + BackendWarningModal + AutoFallbackModal components
+- [ ] 08-02-PLAN.md — DraftLauncherForm integration with inline status, warning modal, and auto-fallback
+
 **Success Criteria:**
 1. Draft form shows red "unavailable" status next to Gemini dropdown option before user attempts launch
 2. Switching from Claude to Gemini shows warning modal: "Some features may differ between backends. Continue?"
 3. Launching Claude when binary not found shows auto-fallback modal: "Claude not found. Try Gemini?" with explanation of differences
 
-**Status:** Pending
+**Status:** In Progress
 
 ---
 
@@ -127,7 +133,7 @@ Plans:
 | 5. Concurrent Safety | v1.1 | 2/2 | Complete | 2026-02-12 |
 | 6. Error Visibility | v1.1 | 2/2 | Complete | 2026-02-12 |
 | 7. Multi-Backend Health | v1.1 | 2/2 | Complete | 2026-02-12 |
-| 8. User Communication | v1.1 | 0/0 | Pending | — |
+| 8. User Communication | v1.1 | 0/2 | In Progress | — |
 
 **v1.1 Progress:** 79% (11/14 requirements complete)
 
@@ -158,5 +164,5 @@ All 14 v1.1 requirements mapped to phases:
 
 ---
 
-*Last updated: 2026-02-12 (Phase 7 complete)*
-*Next: /gsd:plan-phase 8*
+*Last updated: 2026-02-13 (Phase 8 planned)*
+*Next: /gsd:execute-phase 8*
