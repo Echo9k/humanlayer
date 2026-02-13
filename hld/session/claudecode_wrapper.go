@@ -22,6 +22,9 @@ type ClaudeSession interface {
 
 	// GetEvents returns the events channel for streaming
 	GetEvents() <-chan claudecode.StreamEvent
+
+	// GetDroppedEventCount returns the count of dropped events during stream parsing
+	GetDroppedEventCount() int
 }
 
 // ClaudeSessionWrapper wraps a real claudecode.Session
@@ -57,6 +60,11 @@ func (w *ClaudeSessionWrapper) Wait() (*claudecode.Result, error) {
 // GetEvents implements the ClaudeSession interface
 func (w *ClaudeSessionWrapper) GetEvents() <-chan claudecode.StreamEvent {
 	return w.session.Events
+}
+
+// GetDroppedEventCount implements the ClaudeSession interface
+func (w *ClaudeSessionWrapper) GetDroppedEventCount() int {
+	return w.session.GetDroppedEventCount()
 }
 
 // Ensure ClaudeSessionWrapper implements ClaudeSession

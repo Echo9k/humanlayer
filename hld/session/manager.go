@@ -844,10 +844,11 @@ eventLoop:
 			m.eventBus.Publish(bus.Event{
 				Type: bus.EventSessionStatusChanged,
 				Data: map[string]interface{}{
-					"session_id": sessionID,
-					"run_id":     runID,
-					"old_status": string(StatusInterrupting),
-					"new_status": string(StatusInterrupted),
+					"session_id":          sessionID,
+					"run_id":              runID,
+					"old_status":          string(StatusInterrupting),
+					"new_status":          string(StatusInterrupted),
+					"dropped_event_count": claudeSession.GetDroppedEventCount(),
 				},
 			})
 		}
@@ -932,10 +933,11 @@ eventLoop:
 			event := bus.Event{
 				Type: bus.EventSessionStatusChanged,
 				Data: map[string]interface{}{
-					"session_id": sessionID,
-					"run_id":     runID,
-					"old_status": string(StatusRunning),
-					"new_status": string(StatusCompleted),
+					"session_id":          sessionID,
+					"run_id":              runID,
+					"old_status":          string(StatusRunning),
+					"new_status":          string(StatusCompleted),
+					"dropped_event_count": claudeSession.GetDroppedEventCount(),
 				},
 			}
 			slog.Info("publishing session completion event",

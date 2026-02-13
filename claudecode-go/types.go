@@ -302,6 +302,23 @@ type Session struct {
 	// Thread-safe error handling
 	mu  sync.RWMutex
 	err error
+
+	// Dropped event tracking
+	droppedEventCount       int
+	lastParseError          string
+	lastSuccessfulEventType string
+}
+
+// NewSession creates a new Session with the given config and command.
+// This is intended for use by launcher packages (claudecode-go, geminicli-go).
+func NewSession(config SessionConfig, cmd *exec.Cmd) *Session {
+	return &Session{
+		Config:    config,
+		StartTime: time.Now(),
+		cmd:       cmd,
+		done:      make(chan struct{}),
+		Events:    make(chan StreamEvent, 100),
+	}
 }
 
 // SetError safely sets the error
@@ -318,4 +335,69 @@ func (s *Session) Error() error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.err
+}
+
+// SetResult stores the session result (thread-safe).
+func (s *Session) SetResult(result *Result) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.result = result
+}
+
+// GetResult returns the session result (thread-safe).
+func (s *Session) GetResult() *Result {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.result
+}
+
+// SendEvent sends a stream event to the Events channel.
+func (s *Session) SendEvent(event StreamEvent) {
+	s.Events <- event
+}
+
+// CloseEvents closes the Events channel.
+func (s *Session) CloseEvents() {
+	close(s.Events)
+}
+
+// Close signals session completion by closing the done channel.
+func (s *Session) Close() {
+	close(s.done)
+}
+
+// GetDroppedEventCount returns the count of dropped events (thread-safe).
+func (s *Session) GetDroppedEventCount() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.droppedEventCount
+}
+
+// GetLastParseError returns the last parse error (thread-safe).
+func (s *Session) GetLastParseError() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.lastParseError
+}
+
+// GetLastSuccessfulEventType returns the type of the last successfully parsed event (thread-safe).
+func (s *Session) GetLastSuccessfulEventType() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.lastSuccessfulEventType
+}
+
+// IncrementDroppedEvent increments the dropped event counter and records the error (thread-safe).
+func (s *Session) IncrementDroppedEvent(lastError string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.droppedEventCount++
+	s.lastParseError = lastError
+}
+
+// SetLastSuccessfulEventType records the type of the last successfully parsed event (thread-safe).
+func (s *Session) SetLastSuccessfulEventType(eventType string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastSuccessfulEventType = eventType
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -524,10 +525,18 @@ func (s *Session) parseStreamingJSON(stdout, stderr io.Reader) {
 
 		var event StreamEvent
 		if err := json.Unmarshal([]byte(line), &event); err != nil {
-			// Log parse error but continue
-			log.Printf("WARNING: Failed to unmarshal event, dropping it: %v\nRaw data: %s", err, line)
+			// Track dropped event with error
+			s.IncrementDroppedEvent(fmt.Sprintf("line parse error: %v", err))
+			slog.Warn("Failed to unmarshal stream event, dropping it",
+				"dropped_count", s.GetDroppedEventCount(),
+				"error", err,
+				"raw_length", len(line),
+			)
 			continue
 		}
+
+		// Track last successful event type
+		s.SetLastSuccessfulEventType(event.Type)
 
 		// Store session ID if we see it
 		if event.SessionID != "" && s.ID == "" {
@@ -560,11 +569,36 @@ func (s *Session) parseStreamingJSON(stdout, stderr io.Reader) {
 
 	// Check for scanner errors including buffer overflow
 	if err := scanner.Err(); err != nil {
+		lastType := s.GetLastSuccessfulEventType()
+		droppedCount := s.GetDroppedEventCount()
+
 		if err == bufio.ErrTooLong {
+			slog.Error("buffer overflow in stream parser",
+				"session_id", s.ID,
+				"last_event_type", lastType,
+				"dropped_count", droppedCount,
+				"buffer_limit", "10MB",
+				"error", err,
+			)
 			s.SetError(fmt.Errorf("JSON line exceeded buffer limit (10MB): %w", err))
 		} else {
+			slog.Error("stream parsing failed",
+				"session_id", s.ID,
+				"last_event_type", lastType,
+				"dropped_count", droppedCount,
+				"error", err,
+			)
 			s.SetError(fmt.Errorf("stream parsing failed: %w", err))
 		}
+	}
+
+	// Log final stats if any events were dropped
+	if s.GetDroppedEventCount() > 0 {
+		slog.Warn("Stream parsing completed with dropped events",
+			"session_id", s.ID,
+			"total_dropped", s.GetDroppedEventCount(),
+			"last_parse_error", s.GetLastParseError(),
+		)
 	}
 
 	// Wait for stderr reading to complete before accessing the buffer

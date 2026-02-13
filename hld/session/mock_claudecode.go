@@ -110,3 +110,17 @@ func (mr *MockClaudeSessionMockRecorder) Wait() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Wait", reflect.TypeOf((*MockClaudeSession)(nil).Wait))
 }
+
+// GetDroppedEventCount mocks base method.
+func (m *MockClaudeSession) GetDroppedEventCount() int {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetDroppedEventCount")
+	ret0, _ := ret[0].(int)
+	return ret0
+}
+
+// GetDroppedEventCount indicates an expected call of GetDroppedEventCount.
+func (mr *MockClaudeSessionMockRecorder) GetDroppedEventCount() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetDroppedEventCount", reflect.TypeOf((*MockClaudeSession)(nil).GetDroppedEventCount))
+}

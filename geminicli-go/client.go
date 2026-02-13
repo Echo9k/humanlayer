@@ -196,13 +196,20 @@ func (c *Client) parseStreamingJSON(session *claudecode.Session, stdout io.Reade
 
 		var geminiEvent GeminiStreamEvent
 		if err := json.Unmarshal(line, &geminiEvent); err != nil {
-			slog.Debug("failed to parse gemini event",
+			// Track dropped event with error
+			session.IncrementDroppedEvent(fmt.Sprintf("line parse error: %v", err))
+			slog.Warn("Failed to unmarshal stream event, dropping it",
+				"dropped_count", session.GetDroppedEventCount(),
 				"error", err,
-				"line", string(line))
+				"raw_length", len(line),
+			)
 			continue
 		}
 
 		event := adaptToStreamEvent(geminiEvent)
+
+		// Track last successful event type (after translation)
+		session.SetLastSuccessfulEventType(event.Type)
 
 		// Store session ID from init event
 		if event.SessionID != "" && session.ID == "" {
@@ -231,8 +238,37 @@ func (c *Client) parseStreamingJSON(session *claudecode.Session, stdout io.Reade
 
 	if err := scanner.Err(); err != nil {
 		if !isClosedPipeError(err) {
-			session.SetError(fmt.Errorf("scanner error: %w", err))
+			lastType := session.GetLastSuccessfulEventType()
+			droppedCount := session.GetDroppedEventCount()
+
+			if err == bufio.ErrTooLong {
+				slog.Error("buffer overflow in stream parser",
+					"session_id", session.ID,
+					"last_event_type", lastType,
+					"dropped_count", droppedCount,
+					"buffer_limit", "10MB",
+					"error", err,
+				)
+				session.SetError(fmt.Errorf("JSON line exceeded buffer limit (10MB): %w", err))
+			} else {
+				slog.Error("stream parsing failed",
+					"session_id", session.ID,
+					"last_event_type", lastType,
+					"dropped_count", droppedCount,
+					"error", err,
+				)
+				session.SetError(fmt.Errorf("scanner error: %w", err))
+			}
 		}
+	}
+
+	// Log final stats if any events were dropped
+	if session.GetDroppedEventCount() > 0 {
+		slog.Warn("Stream parsing completed with dropped events",
+			"session_id", session.ID,
+			"total_dropped", session.GetDroppedEventCount(),
+			"last_parse_error", session.GetLastParseError(),
+		)
 	}
 
 	stderrWg.Wait()
