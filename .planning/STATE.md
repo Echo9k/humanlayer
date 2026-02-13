@@ -1,6 +1,6 @@
 # Project State: CodeLayer v1.1 Gemini CLI Backend
 
-**Last Updated:** 2026-02-12
+**Last Updated:** 2026-02-13
 **Milestone:** v1.1 Gemini CLI Backend
 
 ## Project Reference
@@ -14,9 +14,9 @@
 ## Current Position
 
 **Phase:** 5 - Concurrent Safety
-**Plan:** None (awaiting plan-phase)
-**Status:** Pending
-**Progress:** 0% (0/14 requirements complete)
+**Plan:** 01 of 02 (completed)
+**Status:** In Progress
+**Progress:** [█████████░] 89%
 
 ```
 [                                                ] 0%
@@ -38,10 +38,16 @@ Phase 8: User Communication    [          ] 0/3 requirements
 
 **Milestone v1.1 (current):**
 - Phases completed: 0/4
-- Plans executed: 0
-- Tasks completed: 0
-- Time elapsed: 0 hours
-- Files modified: 0
+- Plans executed: 1/2 (Phase 5)
+- Tasks completed: 2
+- Time elapsed: 0.05 hours (3.2 minutes)
+- Files modified: 8
+
+**Phase 5 Execution Metrics:**
+
+| Plan | Duration | Tasks | Files | Commits | Status |
+|------|----------|-------|-------|---------|--------|
+| 05-01 | 3.2 min | 2 | 8 | 4 | Complete |
 
 ---
 
@@ -54,10 +60,15 @@ Phase 8: User Communication    [          ] 0/3 requirements
 | 2026-02-12 | Phase 5 before Phase 6 | Race conditions must be fixed before testing concurrent scenarios |
 | 2026-02-12 | 4-phase structure follows research dependency chain | Concurrent safety → Error visibility → Health checks → User communication |
 | 2026-02-12 | No new dependencies | testify + Go 1.24 stdlib sufficient for all hardening work |
+| 2026-02-13 | Lock file location: adjacent to settings.json | Simplifies cleanup and path resolution |
+| 2026-02-13 | Backoff parameters: 50ms initial, 500ms max, 2s timeout | Balances responsiveness with retry tolerance |
+| 2026-02-13 | Stale detection: PID-based with 30s fallback | Reliable process check with age-based safety net |
+| 2026-02-13 | Lock released immediately after write | Prevents deadlocks during long CLI launches |
+| 2026-02-13 | Minimal env vars: PATH/HOME/USER/TERM only | Prevents variable leakage between concurrent sessions |
 
 ### Current TODOs
 
-None yet. Awaiting Phase 5 planning.
+None. Phase 5 Plan 01 completed successfully.
 
 ### Known Blockers
 
@@ -101,4 +112,5 @@ Research completed 2026-02-12 with HIGH confidence. Key findings:
 ---
 
 *State initialized: 2026-02-12*
-*Next action: /gsd:plan-phase 5*
+*Last updated: 2026-02-13 - Completed Phase 5 Plan 01*
+*Next action: Execute Phase 5 Plan 02*
