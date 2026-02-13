@@ -236,7 +236,12 @@ func (m *Manager) initializeGeminiClient() {
 
 	if m.geminiPath != "" {
 		if _, statErr := os.Stat(m.geminiPath); statErr != nil {
-			err = fmt.Errorf("configured Gemini path does not exist: %s", m.geminiPath)
+			err = NewLaunchError(
+				LaunchErrorBinaryNotFound,
+				fmt.Sprintf("Configured Gemini path does not exist: %s", m.geminiPath),
+				m.geminiPath,
+				"Check HUMANLAYER_GEMINI_PATH or install Gemini CLI",
+			)
 		} else {
 			client = geminicli.NewClientWithPath(m.geminiPath)
 			slog.Info("Using configured Gemini path", "path", m.geminiPath)
@@ -268,7 +273,21 @@ func (m *Manager) getGeminiClient() (*geminicli.Client, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.geminiClientErr != nil {
-		return nil, fmt.Errorf("gemini not available: %w", m.geminiClientErr)
+		// If already a LaunchError, return it as-is
+		if le, ok := m.geminiClientErr.(*LaunchError); ok {
+			return nil, le
+		}
+		// Otherwise wrap in a LaunchError
+		le := NewLaunchError(
+			LaunchErrorBinaryNotFound,
+			"Gemini CLI not found in PATH or configured location",
+			m.geminiPath,
+			"Install Gemini CLI with: npm install -g @google/gemini-cli",
+		)
+		le.Metadata["configured_path"] = m.geminiPath
+		le.Metadata["PATH"] = os.Getenv("PATH")
+		le.Metadata["original_error"] = m.geminiClientErr.Error()
+		return nil, le
 	}
 	return m.geminiClient, nil
 }
