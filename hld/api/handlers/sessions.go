@@ -1549,60 +1549,72 @@ func (h *SessionHandlers) GetRecentPaths(ctx context.Context, req api.GetRecentP
 
 // GetHealth returns the health status of the daemon
 func (h *SessionHandlers) GetHealth(ctx context.Context, req api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
-	// Check Claude availability
-	claudeAvailable := h.sessionManager.IsClaudeAvailable()
-	claudePath := h.sessionManager.GetClaudeBinaryPath()
+	// Get cached health status from session manager
+	status, claudeInfo, geminiInfo := h.sessionManager.GetHealthStatus()
 
-	// Check Claude version if available
-	var claudeVersion *string
-	var versionError *string
-	if claudeAvailable {
-		if version, err := h.sessionManager.GetClaudeVersion(); err != nil {
-			versionErrorMsg := err.Error()
-			versionError = &versionErrorMsg
-			slog.Warn("Failed to get Claude version", "error", err, "path", claudePath)
-		} else {
-			claudeVersion = &version
-			slog.Debug("Claude version retrieved", "version", version, "path", claudePath)
-		}
+	// Map status string to generated enum
+	var apiStatus api.HealthResponseStatus
+	switch status {
+	case "ok":
+		apiStatus = api.Ok
+	case "degraded":
+		apiStatus = api.Degraded
+	case "unavailable":
+		apiStatus = api.Unavailable
+	default:
+		apiStatus = api.Degraded // Safe fallback
 	}
 
-	// Determine overall status
-	overallStatus := api.Ok
-	if !claudeAvailable {
-		overallStatus = api.Degraded
-	}
-
-	// Build response
 	response := api.GetHealth200JSONResponse{
-		Status:  overallStatus,
+		Status:  apiStatus,
 		Version: h.version,
 	}
 
-	// Always add dependencies to show Claude status
-	claudeInfo := api.BackendHealth{
-		Available:    claudeAvailable,
-		Version:      claudeVersion,
-		VersionError: versionError,
-	}
-
-	if claudePath != "" {
-		claudeInfo.Path = &claudePath
-	}
-
-	if !claudeAvailable {
-		errorMsg := "Claude binary not found in PATH or common locations"
-		claudeInfo.Error = &errorMsg
-	}
-
+	// Map BackendHealthInfo to API response types
 	response.Dependencies = &struct {
 		Claude *api.BackendHealth `json:"claude,omitempty"`
 		Gemini *api.BackendHealth `json:"gemini,omitempty"`
 	}{
-		Claude: &claudeInfo,
+		Claude: mapBackendHealth(claudeInfo),
+		Gemini: mapBackendHealth(geminiInfo),
 	}
 
 	return response, nil
+}
+
+// mapBackendHealth converts session.BackendHealthInfo to api.BackendHealth
+func mapBackendHealth(info *session.BackendHealthInfo) *api.BackendHealth {
+	if info == nil {
+		return nil
+	}
+
+	health := &api.BackendHealth{
+		Available: info.Available,
+	}
+
+	// Use stringPtr helper to convert empty strings to nil for omitempty
+	if info.Path != "" {
+		health.Path = stringPtr(info.Path)
+	}
+	if info.Version != "" {
+		health.Version = stringPtr(info.Version)
+	}
+	if info.VersionError != "" {
+		health.VersionError = stringPtr(info.VersionError)
+	}
+	if info.Error != "" {
+		health.Error = stringPtr(info.Error)
+	}
+
+	return health
+}
+
+// stringPtr returns a pointer to a string, or nil if the string is empty
+func stringPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // GetConfig retrieves the current daemon configuration

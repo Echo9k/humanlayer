@@ -101,8 +101,9 @@ export class HTTPDaemonClient implements IDaemonClient {
 
     try {
       const health = await this.client.health()
-      // Accept both 'ok' and 'degraded' status - degraded means daemon is running but Claude is unavailable
-      if (health.status !== 'ok' && health.status !== 'degraded') {
+      // Accept ok, degraded, and unavailable - all mean daemon is running
+      // ok = both backends available, degraded = one missing, unavailable = both missing
+      if (health.status !== 'ok' && health.status !== 'degraded' && health.status !== 'unavailable') {
         throw new Error('Daemon health check failed')
       }
     } finally {
@@ -222,6 +223,8 @@ export class HTTPDaemonClient implements IDaemonClient {
           : (params as LaunchSessionRequest).disallowed_tools,
       additionalDirectories: additionalDirs,
       draft: 'draft' in params ? params.draft : undefined,
+      cliBackend:
+        'cliBackend' in params ? params.cliBackend : (params as LaunchSessionRequest).cli_backend,
       // Pass proxy configuration directly if using OpenRouter
       ...(provider === 'openrouter' && {
         proxyEnabled: true,
@@ -506,6 +509,7 @@ export class HTTPDaemonClient implements IDaemonClient {
       proxyBaseUrl?: string
       proxyModelOverride?: string
       proxyApiKey?: string
+      cliBackend?: 'claude' | 'gemini'
     },
   ): Promise<{ success: boolean }> {
     await this.ensureConnected()
@@ -553,6 +557,9 @@ export class HTTPDaemonClient implements IDaemonClient {
     }
     if (updates.proxyApiKey !== undefined) {
       sdkUpdates.proxyApiKey = updates.proxyApiKey
+    }
+    if (updates.cliBackend !== undefined) {
+      sdkUpdates.cliBackend = updates.cliBackend
     }
 
     await this.client!.updateSession(sessionId, sdkUpdates)

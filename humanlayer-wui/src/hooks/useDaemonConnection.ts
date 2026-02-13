@@ -8,7 +8,7 @@ interface UseDaemonConnectionReturn {
   connecting: boolean
   error: string | null
   version: string | null
-  healthStatus: 'ok' | 'degraded' | null
+  healthStatus: 'ok' | 'degraded' | 'unavailable' | null
   connect: () => Promise<void>
   reconnect: () => Promise<void>
   checkHealth: () => Promise<void>
@@ -19,7 +19,7 @@ export function useDaemonConnection(): UseDaemonConnectionReturn {
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState<string | null>(null)
-  const [healthStatus, setHealthStatus] = useState<'ok' | 'degraded' | null>(null)
+  const [healthStatus, setHealthStatus] = useState<'ok' | 'degraded' | 'unavailable' | null>(null)
   const retryCount = useRef(0)
 
   const checkHealth = useCallback(async () => {
