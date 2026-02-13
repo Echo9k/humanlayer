@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Session, SessionStatus } from '@/lib/daemon/types'
 import { getStatusTextClass } from '@/utils/component-utils'
 import { renderSessionStatus } from '@/utils/sessionStatus'
-import { Pencil } from 'lucide-react'
+import { Pencil, AlertTriangle } from 'lucide-react'
 import React, { useImperativeHandle, useState } from 'react'
 import { ModelSelector } from './ModelSelector'
 import { TokenUsageBadge } from './TokenUsageBadge'
@@ -48,11 +48,13 @@ export function StatusBar({
   const statusText = statusOverride?.text || defaultStatusText
   const statusClassName = statusOverride?.className || getStatusTextClass(session.status)
 
+  const isGeminiBackend = session.cliBackend === 'gemini'
+
   // Show proxy model if using OpenRouter, otherwise show provided model
   const rawModelText =
     session.proxyEnabled && session.proxyModelOverride
       ? session.proxyModelOverride
-      : model || session.model || 'DEFAULT'
+      : model || session.model || (isGeminiBackend ? 'GEMINI' : 'DEFAULT')
   // Strip provider prefix (e.g., "openai/" from "openai/gpt-oss-120b")
   const modelText = rawModelText.includes('/')
     ? rawModelText.split('/').slice(1).join('/')
@@ -87,6 +89,17 @@ export function StatusBar({
         {statusText}
       </span>
 
+      {/* Warning Badge for Dropped Events */}
+      {session._droppedEventCount != null && session._droppedEventCount > 0 && (
+        <span
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400"
+          title={`${session._droppedEventCount} stream events could not be parsed and were dropped`}
+        >
+          <AlertTriangle className="h-3 w-3" />
+          {session._droppedEventCount} events could not be parsed
+        </span>
+      )}
+
       {/* Model Selector Badge - Linear Style */}
       <TooltipProvider>
         <Tooltip>
@@ -116,7 +129,9 @@ export function StatusBar({
           <TooltipContent>
             {isReadyForInputOrDraft ? (
               <div className="flex items-center gap-1">
-                <span className="font-medium">Click to change model</span>
+                <span className="font-medium">
+                  {isGeminiBackend ? 'Click to change Gemini model' : 'Click to change model'}
+                </span>
                 <KeyboardShortcut keyString="⇧+M" />
               </div>
             ) : isRunning ? (
@@ -132,11 +147,7 @@ export function StatusBar({
       <TokenUsageBadge
         effectiveContextTokens={effectiveContextTokens}
         contextLimit={contextLimit}
-        model={
-          session.proxyEnabled && session.proxyModelOverride
-            ? session.proxyModelOverride
-            : model || session.model || 'DEFAULT'
-        }
+        model={rawModelText}
       />
 
       {/* Model Selector Modal */}

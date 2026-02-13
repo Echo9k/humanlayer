@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useHotkeys } from 'react-hotkeys-hook'
-import { register } from '@tauri-apps/plugin-global-shortcut'
-import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { toast } from 'sonner'
 import { windowStateService } from '@/services/WindowStateService'
@@ -456,6 +454,11 @@ export function Layout() {
       const sessionResponse = await daemonClient.getSessionState(data.session_id)
       const session = sessionResponse.session
 
+      // Wire dropped event count from SSE event data to session
+      if (data.dropped_event_count != null && data.dropped_event_count > 0) {
+        session._droppedEventCount = data.dropped_event_count
+      }
+
       // Always update the session in the sessions list
       // Use updateSession (not updateSessionOptimistic) since this is data FROM the server
       useStore.getState().updateSession(session_id, session)
@@ -854,16 +857,7 @@ export function Layout() {
     }
   }, [])
 
-  // Register global shortcut as backup (Rust is primary)
-  useEffect(() => {
-    register('CommandOrControl+Shift+H', async event => {
-      if (event.state === 'Pressed') {
-        await invoke('show_quick_launcher')
-      }
-    }).catch(error => {
-      logger.debug('Global shortcut registration handled by Rust:', error)
-    })
-  }, [])
+  // Global shortcut (Cmd+Shift+H) is registered on the Rust side in lib.rs
 
   // Listen for events from quick launcher window
   useEffect(() => {

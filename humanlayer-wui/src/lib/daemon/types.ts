@@ -45,6 +45,7 @@ export type { Approval, Agent } from '@humanlayer/hld-sdk'
 export interface Session extends SDKSession {
   additionalDirectories?: string[]
   _isDeleting?: boolean // Runtime flag for pessimistic delete UI state
+  _droppedEventCount?: number  // Runtime-only: populated from SSE session_status_changed events
 }
 
 // Export SDK ConversationEvent type directly
@@ -53,6 +54,8 @@ export type SessionSnapshot = FileSnapshotInfo // Components expect snake_case
 export type HealthCheckResponse = HealthResponse
 
 // Define client-specific types not in SDK
+export type CLIBackend = 'claude' | 'gemini'
+
 export interface LaunchSessionParams {
   query: string
   title?: string
@@ -66,8 +69,8 @@ export interface LaunchSessionParams {
   dangerouslySkipPermissions?: boolean
   proxyApiKey?: string
   additionalDirectories?: string[]
-  draft?: boolean // Add draft parameter
-  // Add any WUI-specific extensions if needed
+  draft?: boolean
+  cliBackend?: CLIBackend
 }
 
 export interface SessionState {
@@ -268,7 +271,8 @@ export interface LaunchSessionRequest {
   proxy_base_url?: string
   proxy_model_override?: string
   proxy_api_key?: string
-  draft?: boolean // Add draft parameter
+  draft?: boolean
+  cli_backend?: CLIBackend
 }
 
 export interface LaunchSessionResponse {
@@ -341,6 +345,7 @@ export interface SessionStatusChangedEventData {
   session_id: string
   old_status: SessionStatus
   new_status: SessionStatus
+  dropped_event_count?: number  // From Plan 01: stream parser dropped event tracking
 }
 
 // Constants for session settings change reasons
