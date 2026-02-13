@@ -133,9 +133,20 @@ func (m *Manager) initializeClaudeClient() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	// Double-check pattern: skip if already initialized with same path
+	// Double-check pattern: skip if already initialized with same path AND binary still exists
 	if m.client != nil && m.claudePath == m.lastCheckedPath && m.claudeClientErr == nil {
-		return // Already initialized successfully with this path
+		// Verify binary still exists at detected path
+		path := m.client.GetPath()
+		if path != "" {
+			if _, err := os.Stat(path); err == nil {
+				return // Binary still exists, skip re-initialization
+			}
+			// Binary was removed — clear cache to force re-detection
+			slog.Info("Claude binary no longer exists at cached path, re-detecting", "path", path)
+			m.client = nil
+			m.claudeClientErr = nil
+			m.lastCheckedPath = ""
+		}
 	}
 
 	// Create client based on configured path
@@ -234,9 +245,20 @@ func (m *Manager) initializeGeminiClient() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	// Double-check pattern: skip if already initialized with same path
+	// Double-check pattern: skip if already initialized with same path AND binary still exists
 	if m.geminiClient != nil && m.geminiPath == m.lastCheckedGemini && m.geminiClientErr == nil {
-		return
+		// Verify binary still exists at detected path
+		path := m.geminiClient.GetPath()
+		if path != "" {
+			if _, err := os.Stat(path); err == nil {
+				return // Binary still exists, skip re-initialization
+			}
+			// Binary was removed — clear cache to force re-detection
+			slog.Info("Gemini binary no longer exists at cached path, re-detecting", "path", path)
+			m.geminiClient = nil
+			m.geminiClientErr = nil
+			m.lastCheckedGemini = ""
+		}
 	}
 
 	var client *geminicli.Client
@@ -2596,11 +2618,23 @@ func (m *Manager) GetClaudePath() string {
 	return m.claudePath
 }
 
-// IsClaudeAvailable checks if Claude is available
+// IsClaudeAvailable checks if Claude is available by verifying binary exists on disk
 func (m *Manager) IsClaudeAvailable() bool {
 	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.client != nil && m.claudeClientErr == nil
+	client := m.client
+	clientErr := m.claudeClientErr
+	m.mu.RUnlock()
+
+	if clientErr != nil || client == nil {
+		return false
+	}
+	// Verify binary still exists at detected path
+	path := client.GetPath()
+	if path == "" {
+		return false
+	}
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // GetClaudeBinaryPath returns the actual path to the Claude binary if available
@@ -2629,13 +2663,25 @@ func (m *Manager) GetClaudeVersion() (string, error) {
 	return m.client.GetVersion()
 }
 
-// IsCLIAvailable checks if the specified CLI backend is available
+// IsCLIAvailable checks if the specified CLI backend is available by verifying binary exists on disk
 func (m *Manager) IsCLIAvailable(backend CLIBackend) bool {
 	switch backend {
 	case CLIBackendGemini:
 		m.mu.RLock()
-		defer m.mu.RUnlock()
-		return m.geminiClient != nil && m.geminiClientErr == nil
+		client := m.geminiClient
+		clientErr := m.geminiClientErr
+		m.mu.RUnlock()
+
+		if clientErr != nil || client == nil {
+			return false
+		}
+		// Verify binary still exists at detected path
+		path := client.GetPath()
+		if path == "" {
+			return false
+		}
+		_, err := os.Stat(path)
+		return err == nil
 	case CLIBackendClaude:
 		return m.IsClaudeAvailable()
 	default:
