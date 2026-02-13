@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -41,7 +42,7 @@ func TestSessionHandlers_CreateSession(t *testing.T) {
 			name: "successful session creation",
 			request: api.CreateSessionRequest{
 				Query:      "Help me write tests",
-				Model:      modelPtr(api.Sonnet),
+				Model:      stringPtr("sonnet"),
 				WorkingDir: stringPtr("/home/user/project"),
 			},
 			mockSetup: func() {
@@ -68,7 +69,7 @@ func TestSessionHandlers_CreateSession(t *testing.T) {
 			name: "launch session failure",
 			request: api.CreateSessionRequest{
 				Query: "Help me",
-				Model: modelPtr(api.Sonnet),
+				Model: stringPtr("sonnet"),
 			},
 			mockSetup: func() {
 				mockManager.EXPECT().
@@ -85,7 +86,7 @@ func TestSessionHandlers_CreateSession(t *testing.T) {
 			name: "with MCP config",
 			request: api.CreateSessionRequest{
 				Query: "Test with MCP",
-				Model: modelPtr(api.Sonnet),
+				Model: stringPtr("sonnet"),
 				McpConfig: &api.MCPConfig{
 					McpServers: &map[string]api.MCPServer{
 						"test-server": {
@@ -142,6 +143,57 @@ func TestSessionHandlers_CreateSession(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCreateSessionLaunchError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockManager := session.NewMockSessionManager(ctrl)
+	mockStore := store.NewMockConversationStore(ctrl)
+	mockApprovalManager := approval.NewMockManager(ctrl)
+
+	handlers := handlers.NewSessionHandlers(mockManager, mockStore, mockApprovalManager)
+	router := setupTestRouter(t, handlers, nil, nil)
+
+	// Test LaunchError returns structured 400 response
+	mockManager.EXPECT().
+		LaunchSession(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil, session.NewLaunchError(
+			session.LaunchErrorBinaryNotFound,
+			"gemini CLI not found at /usr/local/bin/gemini",
+			"/usr/local/bin/gemini",
+			"Install with: npm install -g @google/gemini-cli",
+		))
+
+	req := api.CreateSessionRequest{
+		Query: "Help me",
+		Model: stringPtr("gemini"),
+	}
+
+	w := makeRequest(t, router, "POST", "/api/v1/sessions", req)
+
+	// Verify 400 status (not 500)
+	assert.Equal(t, 400, w.Code)
+
+	// Parse error response
+	var errResp struct {
+		Error api.ErrorDetail `json:"error"`
+	}
+	err := json.Unmarshal(w.Body.Bytes(), &errResp)
+	require.NoError(t, err, "Failed to unmarshal error response")
+
+	// Verify Code field equals category
+	assert.Equal(t, "binary_not_found", errResp.Error.Code)
+
+	// Verify Message contains the error description
+	assert.Contains(t, errResp.Error.Message, "gemini CLI not found")
+
+	// Verify Details map contains recovery and category
+	require.NotNil(t, errResp.Error.Details)
+	details := *errResp.Error.Details
+	assert.Equal(t, "binary_not_found", details["category"])
+	assert.Equal(t, "Install with: npm install -g @google/gemini-cli", details["recovery"])
 }
 
 func TestSessionHandlers_ListSessions(t *testing.T) {
@@ -1049,8 +1101,4 @@ func boolPtr(b bool) *bool {
 
 func stringPtr(s string) *string {
 	return &s
-}
-
-func modelPtr(m api.CreateSessionRequestModel) *api.CreateSessionRequestModel {
-	return &m
 }

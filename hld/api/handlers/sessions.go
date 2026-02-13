@@ -189,6 +189,11 @@ func (h *SessionHandlers) CreateSession(ctx context.Context, req api.CreateSessi
 		},
 	}
 
+	// Handle CLI backend
+	if req.Body.CliBackend != nil {
+		config.CLIBackend = session.CLIBackend(*req.Body.CliBackend)
+	}
+
 	// Handle proxy configuration
 	// Note: OpenAPI generates ProxyBaseUrl/ProxyApiKey (following JSON conventions)
 	// but we map to ProxyBaseURL/ProxyAPIKey (following Go conventions for acronyms)
@@ -251,15 +256,21 @@ func (h *SessionHandlers) CreateSession(ctx context.Context, req api.CreateSessi
 
 	// Parse model if provided
 	if req.Body.Model != nil && *req.Body.Model != "" {
-		switch *req.Body.Model {
-		case api.Opus:
-			config.Model = claudecode.ModelOpus
-		case api.Sonnet:
-			config.Model = claudecode.ModelSonnet
-		case api.Haiku:
-			config.Model = claudecode.ModelHaiku
-		default:
-			// Let Claude decide the default
+		if config.CLIBackend == session.CLIBackendGemini {
+			// Gemini: pass model string through directly
+			config.Model = claudecode.Model(*req.Body.Model)
+		} else {
+			// Claude: map to known model constants
+			switch *req.Body.Model {
+			case "opus":
+				config.Model = claudecode.ModelOpus
+			case "sonnet":
+				config.Model = claudecode.ModelSonnet
+			case "haiku":
+				config.Model = claudecode.ModelHaiku
+			default:
+				// Let Claude decide the default
+			}
 		}
 	}
 
@@ -284,6 +295,33 @@ func (h *SessionHandlers) CreateSession(ctx context.Context, req api.CreateSessi
 				RequiresCreation: true,
 			}, nil
 		}
+
+		// Check if it's a structured launch error
+		var launchErr *session.LaunchError
+		if errors.As(err, &launchErr) {
+			slog.Warn("Session launch failed with structured error",
+				"category", launchErr.Category,
+				"message", launchErr.Message,
+				"path", launchErr.Path,
+				"recovery", launchErr.Recovery,
+				"operation", "CreateSession",
+			)
+			slog.Debug("LaunchError metadata", "metadata", launchErr.Metadata)
+			details := map[string]interface{}{
+				"category": string(launchErr.Category),
+				"recovery": launchErr.Recovery,
+			}
+			return api.CreateSession400JSONResponse{
+				BadRequestJSONResponse: api.BadRequestJSONResponse{
+					Error: api.ErrorDetail{
+						Code:    string(launchErr.Category),
+						Message: launchErr.Message,
+						Details: &details,
+					},
+				},
+			}, nil
+		}
+
 		slog.Error("Failed to launch session",
 			"error", fmt.Sprintf("%v", err),
 			"query", config.Query,
@@ -392,6 +430,7 @@ func (h *SessionHandlers) ListSessions(ctx context.Context, req api.ListSessions
 			Title:                               info.Title,
 			Model:                               info.Model,
 			WorkingDir:                          info.WorkingDir,
+			CLIBackend:                          info.CLIBackend,
 			CreatedAt:                           info.StartTime,
 			LastActivityAt:                      info.LastActivityAt,
 			CompletedAt:                         info.EndTime,
@@ -629,6 +668,12 @@ func (h *SessionHandlers) UpdateSession(ctx context.Context, req api.UpdateSessi
 		slog.Info("Updating working directory",
 			"sessionId", req.Id,
 			"workingDir", *req.Body.WorkingDir)
+	}
+
+	// Update CLI backend if specified
+	if req.Body.CliBackend != nil {
+		backend := string(*req.Body.CliBackend)
+		update.CLIBackend = &backend
 	}
 
 	// Update editor state if specified
@@ -1032,6 +1077,30 @@ func (h *SessionHandlers) LaunchDraftSession(ctx context.Context, req api.Launch
 				RequiresCreation: true,
 			}, nil
 		}
+
+		// Check if it's a structured launch error
+		var launchErr *session.LaunchError
+		if errors.As(err, &launchErr) {
+			slog.Warn("Draft session launch failed with structured error",
+				"category", launchErr.Category,
+				"message", launchErr.Message,
+				"session_id", req.Id,
+				"operation", "LaunchDraftSession",
+			)
+			slog.Debug("LaunchError metadata", "metadata", launchErr.Metadata)
+			details := map[string]interface{}{
+				"category": string(launchErr.Category),
+				"recovery": launchErr.Recovery,
+			}
+			return api.LaunchDraftSession400JSONResponse{
+				Error: api.ErrorDetail{
+					Code:    string(launchErr.Category),
+					Message: launchErr.Message,
+					Details: &details,
+				},
+			}, nil
+		}
+
 		slog.Error("Failed to launch draft session",
 			"error", fmt.Sprintf("%v", err),
 			"session_id", req.Id,
