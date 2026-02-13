@@ -13,6 +13,8 @@ export const HOTKEY_SCOPES = {
   BYPASS_PERMISSIONS_MODAL: 'sessions.details.bypassPermissionsModal',
   SELECT_MODEL_MODAL: 'sessions.details.selectModelModal',
   DISCARD_DRAFT_DIALOG: 'sessions.details.discardDraftDialog',
+  BACKEND_WARNING: 'sessions.details.backendWarning',
+  AUTO_FALLBACK: 'sessions.details.autoFallback',
   CREATE_DIRECTORY_DIALOG: 'sessions.details.createDirectoryDialog',
   DELETE_CONFIRMATION_DIALOG: 'sessions.deleteConfirmationDialog',
   THEME_SELECTOR: 'themeSelector',
