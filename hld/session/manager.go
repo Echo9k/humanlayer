@@ -7,12 +7,14 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	claudecode "github.com/humanlayer/humanlayer/claudecode-go"
+	geminicli "github.com/humanlayer/humanlayer/geminicli-go"
 	"github.com/humanlayer/humanlayer/hld/bus"
 	hldconfig "github.com/humanlayer/humanlayer/hld/config"
 	"github.com/humanlayer/humanlayer/hld/store"
@@ -26,6 +28,10 @@ type Manager struct {
 	claudeClientErr    error              // Store initialization error
 	claudePath         string             // Configured Claude path
 	lastCheckedPath    string             // Last path we checked
+	geminiClient       *geminicli.Client  // Can be nil if Gemini not available
+	geminiClientErr    error              // Store initialization error
+	geminiPath         string             // Configured Gemini path
+	lastCheckedGemini  string             // Last Gemini path we checked
 	eventBus           bus.EventBus
 	store              store.ConversationStore
 	approvalReconciler ApprovalReconciler
@@ -76,6 +82,7 @@ func NewManagerWithConfig(eventBus bus.EventBus, store store.ConversationStore, 
 		store:           store,
 		socketPath:      socketPath,
 		claudePath:      cfg.ClaudePath, // Use configured Claude path
+		geminiPath:      cfg.GeminiPath, // Use configured Gemini path
 	}
 
 	// Try to initialize Claude client but don't fail if unavailable
@@ -84,6 +91,14 @@ func NewManagerWithConfig(eventBus bus.EventBus, store store.ConversationStore, 
 		logger.Warn("Claude binary not available at startup",
 			"error", m.claudeClientErr,
 			"configured_path", cfg.ClaudePath)
+	}
+
+	// Try to initialize Gemini client but don't fail if unavailable
+	m.initializeGeminiClient()
+	if m.geminiClientErr != nil {
+		logger.Debug("Gemini binary not available at startup",
+			"error", m.geminiClientErr,
+			"configured_path", cfg.GeminiPath)
 	}
 
 	return m, nil
@@ -124,9 +139,24 @@ func (m *Manager) initializeClaudeClient() {
 		// Note: We allow manual configuration of .bak files and other paths that auto-detection would skip
 		// This gives users control while auto-detection remains conservative
 		if _, statErr := os.Stat(m.claudePath); statErr != nil {
-			err = fmt.Errorf("configured Claude path does not exist: %s", m.claudePath)
+			err = NewLaunchError(
+				LaunchErrorBinaryNotFound,
+				fmt.Sprintf("Configured Claude path does not exist: %s", m.claudePath),
+				m.claudePath,
+				"Check HUMANLAYER_CLAUDE_PATH or install Claude CLI",
+			)
 		} else if execErr := claudecode.IsExecutable(m.claudePath); execErr != nil {
-			err = fmt.Errorf("configured Claude path is not executable: %s: %w", m.claudePath, execErr)
+			err = &LaunchError{
+				Category: LaunchErrorPermissionDenied,
+				Message:  fmt.Sprintf("Claude binary exists but is not executable: %s", m.claudePath),
+				Path:     m.claudePath,
+				Recovery: fmt.Sprintf("Run: chmod +x %s", m.claudePath),
+				Metadata: map[string]interface{}{
+					"os":    runtime.GOOS,
+					"arch":  runtime.GOARCH,
+					"error": execErr.Error(),
+				},
+			}
 		} else {
 			// Warn if path would be skipped by auto-detection but allow it
 			if claudecode.ShouldSkipPath(m.claudePath) {
@@ -172,18 +202,97 @@ func (m *Manager) getClaudeClient() (*claudecode.Client, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.claudeClientErr != nil {
-		return nil, fmt.Errorf("claude not available: %w", m.claudeClientErr)
+		// If already a LaunchError, return it as-is
+		if le, ok := m.claudeClientErr.(*LaunchError); ok {
+			return nil, le
+		}
+		// Otherwise wrap in a LaunchError
+		le := NewLaunchError(
+			LaunchErrorBinaryNotFound,
+			"Claude CLI not found in PATH or configured location",
+			m.claudePath,
+			"Install Claude CLI with: npm install -g @anthropic-ai/claude-code",
+		)
+		le.Metadata["configured_path"] = m.claudePath
+		le.Metadata["PATH"] = os.Getenv("PATH")
+		le.Metadata["original_error"] = m.claudeClientErr.Error()
+		return nil, le
 	}
 	return m.client, nil
+}
+
+// initializeGeminiClient attempts to create or reinitialize the Gemini client
+func (m *Manager) initializeGeminiClient() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	// Double-check pattern: skip if already initialized with same path
+	if m.geminiClient != nil && m.geminiPath == m.lastCheckedGemini && m.geminiClientErr == nil {
+		return
+	}
+
+	var client *geminicli.Client
+	var err error
+
+	if m.geminiPath != "" {
+		if _, statErr := os.Stat(m.geminiPath); statErr != nil {
+			err = fmt.Errorf("configured Gemini path does not exist: %s", m.geminiPath)
+		} else {
+			client = geminicli.NewClientWithPath(m.geminiPath)
+			slog.Info("Using configured Gemini path", "path", m.geminiPath)
+		}
+	} else {
+		client, err = geminicli.NewClient()
+		if err == nil && client != nil {
+			slog.Debug("Gemini binary auto-detected", "detected_path", client.GetPath())
+		}
+	}
+
+	m.lastCheckedGemini = m.geminiPath
+	m.geminiClient = client
+	m.geminiClientErr = err
+
+	if err != nil {
+		slog.Debug("Gemini binary not found",
+			"error", err,
+			"configured_path", m.geminiPath)
+	} else {
+		slog.Debug("Gemini client initialized successfully",
+			"path", m.geminiPath)
+	}
+}
+
+// getGeminiClient ensures Gemini client is initialized and returns it
+func (m *Manager) getGeminiClient() (*geminicli.Client, error) {
+	m.initializeGeminiClient()
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.geminiClientErr != nil {
+		return nil, fmt.Errorf("gemini not available: %w", m.geminiClientErr)
+	}
+	return m.geminiClient, nil
 }
 
 // LaunchSession starts a new Claude Code session
 // TODO(0): Consider whether we need to support non-draft session creation directly in daemon post-implementation
 func (m *Manager) LaunchSession(ctx context.Context, config LaunchSessionConfig, isDraft bool) (*Session, error) {
-	// Get Claude client (will attempt initialization if needed)
-	client, err := m.getClaudeClient()
-	if err != nil {
-		return nil, fmt.Errorf("cannot launch session: %w", err)
+	// Determine CLI backend (default to Claude)
+	cliBackend := config.CLIBackend
+	if cliBackend == "" {
+		cliBackend = CLIBackendClaude
+	}
+
+	// Validate the selected backend is available (skip for drafts - validate when launching)
+	if !isDraft {
+		if cliBackend == CLIBackendGemini {
+			if _, err := m.getGeminiClient(); err != nil {
+				return nil, fmt.Errorf("cannot launch session: %w", err)
+			}
+		} else {
+			if _, err := m.getClaudeClient(); err != nil {
+				return nil, fmt.Errorf("cannot launch session: %w", err)
+			}
+		}
 	}
 	// Generate unique IDs
 	sessionID := uuid.New().String()
@@ -192,74 +301,99 @@ func (m *Manager) LaunchSession(ctx context.Context, config LaunchSessionConfig,
 	// Extract the Claude config (without daemon-level settings)
 	claudeConfig := config.SessionConfig
 
-	// Inject daemon's CodeLayer MCP server configuration
-	if claudeConfig.MCPConfig == nil {
-		claudeConfig.MCPConfig = &claudecode.MCPConfig{
-			MCPServers: make(map[string]claudecode.MCPServer),
+	if cliBackend == CLIBackendGemini {
+		// Gemini: MCP is configured via ~/.gemini/settings.json (one-time setup)
+		// Per-session values are passed as process environment variables
+		if err := geminicli.EnsureCodelayerMCPRegistered(hldconfig.DefaultCLICommand, m.socketPath); err != nil {
+			slog.Warn("failed to register codelayer MCP in Gemini settings", "error", err)
+			// Non-fatal: continue and hope settings.json is already configured
 		}
-	}
 
-	// Always inject codelayer MCP server (overwrite if exists)
-	claudeConfig.MCPConfig.MCPServers["codelayer"] = claudecode.MCPServer{
-		Command: hldconfig.DefaultCLICommand,
-		Args:    []string{"mcp", "claude_approvals"},
-		Env: map[string]string{
-			"HUMANLAYER_SESSION_ID":    sessionID,
-			"HUMANLAYER_DAEMON_SOCKET": m.socketPath,
-		},
-	}
-	slog.Debug("injected codelayer MCP server",
-		"session_id", sessionID,
-		"socket_path", m.socketPath)
-
-	// Add HUMANLAYER_RUN_ID and HUMANLAYER_DAEMON_SOCKET to MCP server environment
-	// For HTTP servers, inject session ID header
-	if claudeConfig.MCPConfig != nil {
-		slog.Debug("configuring MCP servers", "count", len(claudeConfig.MCPConfig.MCPServers))
-		for name, server := range claudeConfig.MCPConfig.MCPServers {
-			// Check if this is an HTTP MCP server
-			if server.Type == "http" {
-				// For HTTP servers, inject session ID header if not already set
-				if server.Headers == nil {
-					server.Headers = make(map[string]string)
-				}
-				// Only inject if not already set (allow override)
-				if _, exists := server.Headers["X-Session-ID"]; !exists {
-					server.Headers["X-Session-ID"] = sessionID
-				}
-				slog.Debug("configured HTTP MCP server",
-					"name", name,
-					"url", server.URL,
-					"session_id", sessionID)
-			} else {
-				// For stdio servers, add environment variables
-				if server.Env == nil {
-					server.Env = make(map[string]string)
-				}
-				server.Env["HUMANLAYER_RUN_ID"] = runID
-				// Add daemon socket path so MCP servers connect to the correct daemon
-				if m.socketPath != "" {
-					server.Env["HUMANLAYER_DAEMON_SOCKET"] = m.socketPath
-				}
-				slog.Debug("configured stdio MCP server",
-					"name", name,
-					"command", server.Command,
-					"args", server.Args,
-					"run_id", runID,
-					"socket_path", m.socketPath)
-			}
-			claudeConfig.MCPConfig.MCPServers[name] = server
+		// Set env vars that get passed to the gemini process
+		if claudeConfig.Env == nil {
+			claudeConfig.Env = make(map[string]string)
 		}
-	} else {
-		slog.Debug("no MCP config provided")
-	}
+		claudeConfig.Env["HUMANLAYER_SESSION_ID"] = sessionID
+		claudeConfig.Env["HUMANLAYER_DAEMON_SOCKET"] = m.socketPath
+		claudeConfig.Env["HUMANLAYER_RUN_ID"] = runID
 
-	// Set permission prompt tool to use the injected MCP server
-	if claudeConfig.PermissionPromptTool == "" {
-		claudeConfig.PermissionPromptTool = "mcp__codelayer__request_permission"
-		slog.Debug("auto-injected permission_prompt_tool",
+		// Clear MCPConfig - Gemini doesn't use --mcp-config flag
+		claudeConfig.MCPConfig = nil
+
+		slog.Debug("configured Gemini session env vars",
 			"session_id", sessionID,
-			"permission_prompt_tool", claudeConfig.PermissionPromptTool)
+			"socket_path", m.socketPath,
+			"run_id", runID)
+	} else {
+		// Claude: inject MCP server configuration via --mcp-config temp file
+		if claudeConfig.MCPConfig == nil {
+			claudeConfig.MCPConfig = &claudecode.MCPConfig{
+				MCPServers: make(map[string]claudecode.MCPServer),
+			}
+		}
+
+		// Always inject codelayer MCP server (overwrite if exists)
+		claudeConfig.MCPConfig.MCPServers["codelayer"] = claudecode.MCPServer{
+			Command: hldconfig.DefaultCLICommand,
+			Args:    []string{"mcp", "claude_approvals"},
+			Env: map[string]string{
+				"HUMANLAYER_SESSION_ID":    sessionID,
+				"HUMANLAYER_DAEMON_SOCKET": m.socketPath,
+			},
+		}
+		slog.Debug("injected codelayer MCP server",
+			"session_id", sessionID,
+			"socket_path", m.socketPath)
+
+		// Add HUMANLAYER_RUN_ID and HUMANLAYER_DAEMON_SOCKET to MCP server environment
+		// For HTTP servers, inject session ID header
+		if claudeConfig.MCPConfig != nil {
+			slog.Debug("configuring MCP servers", "count", len(claudeConfig.MCPConfig.MCPServers))
+			for name, server := range claudeConfig.MCPConfig.MCPServers {
+				// Check if this is an HTTP MCP server
+				if server.Type == "http" {
+					// For HTTP servers, inject session ID header if not already set
+					if server.Headers == nil {
+						server.Headers = make(map[string]string)
+					}
+					// Only inject if not already set (allow override)
+					if _, exists := server.Headers["X-Session-ID"]; !exists {
+						server.Headers["X-Session-ID"] = sessionID
+					}
+					slog.Debug("configured HTTP MCP server",
+						"name", name,
+						"url", server.URL,
+						"session_id", sessionID)
+				} else {
+					// For stdio servers, add environment variables
+					if server.Env == nil {
+						server.Env = make(map[string]string)
+					}
+					server.Env["HUMANLAYER_RUN_ID"] = runID
+					// Add daemon socket path so MCP servers connect to the correct daemon
+					if m.socketPath != "" {
+						server.Env["HUMANLAYER_DAEMON_SOCKET"] = m.socketPath
+					}
+					slog.Debug("configured stdio MCP server",
+						"name", name,
+						"command", server.Command,
+						"args", server.Args,
+						"run_id", runID,
+						"socket_path", m.socketPath)
+				}
+				claudeConfig.MCPConfig.MCPServers[name] = server
+			}
+		} else {
+			slog.Debug("no MCP config provided")
+		}
+
+		// Set permission prompt tool to use the injected MCP server
+		if claudeConfig.PermissionPromptTool == "" {
+			claudeConfig.PermissionPromptTool = "mcp__codelayer__request_permission"
+			slog.Debug("auto-injected permission_prompt_tool",
+				"session_id", sessionID,
+				"permission_prompt_tool", claudeConfig.PermissionPromptTool)
+		}
 	}
 
 	// Capture current working directory if not specified
@@ -342,6 +476,9 @@ func (m *Manager) LaunchSession(ctx context.Context, config LaunchSessionConfig,
 	if config.Title != "" {
 		dbSession.Title = config.Title
 	}
+
+	// Store CLI backend
+	dbSession.CLIBackend = string(cliBackend)
 
 	// Handle auto-accept edits from config
 	dbSession.AutoAcceptEdits = config.AutoAcceptEdits
@@ -440,9 +577,10 @@ func (m *Manager) LaunchSession(ctx context.Context, config LaunchSessionConfig,
 		}, nil
 	}
 
-	slog.Info("launching Claude session with configuration",
+	slog.Info("launching session",
 		"session_id", sessionID,
 		"run_id", runID,
+		"cli_backend", cliBackend,
 		"query", claudeConfig.Query,
 		"working_dir", claudeConfig.WorkingDir,
 		"additional_directories", claudeConfig.AdditionalDirectories,
@@ -450,15 +588,37 @@ func (m *Manager) LaunchSession(ctx context.Context, config LaunchSessionConfig,
 		"mcp_servers", mcpServerCount,
 		"mcp_servers_detail", mcpServersDetail)
 
-	// Launch Claude session (without daemon-level settings)
-	claudeSession, err := client.Launch(claudeConfig)
-	if err != nil {
-		slog.Error("failed to launch Claude session",
-			"session_id", sessionID,
-			"error", err,
-			"config", fmt.Sprintf("%+v", claudeConfig))
-		m.updateSessionStatus(ctx, sessionID, StatusFailed, err.Error())
-		return nil, fmt.Errorf("failed to launch Claude session: %w", err)
+	// Launch session via the appropriate backend
+	var claudeSession *claudecode.Session
+	if cliBackend == CLIBackendGemini {
+		geminiClient, err := m.getGeminiClient()
+		if err != nil {
+			m.updateSessionStatus(ctx, sessionID, StatusFailed, err.Error())
+			return nil, fmt.Errorf("cannot launch Gemini session: %w", err)
+		}
+		claudeSession, err = geminiClient.Launch(claudeConfig)
+		if err != nil {
+			slog.Error("failed to launch Gemini session",
+				"session_id", sessionID,
+				"error", err)
+			m.updateSessionStatus(ctx, sessionID, StatusFailed, err.Error())
+			return nil, fmt.Errorf("failed to launch Gemini session: %w", err)
+		}
+	} else {
+		client, err := m.getClaudeClient()
+		if err != nil {
+			m.updateSessionStatus(ctx, sessionID, StatusFailed, err.Error())
+			return nil, fmt.Errorf("cannot launch Claude session: %w", err)
+		}
+		claudeSession, err = client.Launch(claudeConfig)
+		if err != nil {
+			slog.Error("failed to launch Claude session",
+				"session_id", sessionID,
+				"error", err,
+				"config", fmt.Sprintf("%+v", claudeConfig))
+			m.updateSessionStatus(ctx, sessionID, StatusFailed, err.Error())
+			return nil, fmt.Errorf("failed to launch Claude session: %w", err)
+		}
 	}
 
 	// Wrap the session for storage
@@ -691,15 +851,29 @@ eventLoop:
 				if len(stderr) > 500 {
 					stderr = stderr[:500] + "..."
 				}
-				errorMsg = fmt.Sprintf("Claude process failed: %s", stderr)
+				errorMsg = fmt.Sprintf("CLI process failed: %s", stderr)
 			} else if result.NumTurns == 0 {
 				// Session failed immediately without completing any turns - likely fork/resume failure
-				errorMsg = "Fork/resume failed: Claude exited without completing any turns. Try starting a new session instead."
+				errorMsg = "Fork/resume failed: CLI exited without completing any turns. Try starting a new session instead."
 			} else {
 				errorMsg = fmt.Sprintf("Session failed with unknown error (exit code: %d)", result.ExitCode)
 			}
 		}
-		slog.Error("claude process failed with error result",
+
+		// Enhance error messages for Gemini model-not-found errors
+		if session != nil && session.CLIBackend == string(CLIBackendGemini) {
+			lowerErr := strings.ToLower(errorMsg)
+			lowerStderr := strings.ToLower(result.StderrOutput)
+			if strings.Contains(lowerErr, "not found") || strings.Contains(lowerStderr, "modelnotfounderror") {
+				if session.Model != "" {
+					errorMsg = fmt.Sprintf("Model '%s' not found. Use a valid Gemini model name (e.g. gemini-2.5-pro, gemini-2.5-flash).", session.Model)
+				} else {
+					errorMsg = "Model not found. Use a valid Gemini model name (e.g. gemini-2.5-pro, gemini-2.5-flash)."
+				}
+			}
+		}
+
+		slog.Error("CLI process failed with error result",
 			"session_id", sessionID,
 			"error", errorMsg,
 			"errors", result.Errors,
@@ -843,6 +1017,7 @@ func (m *Manager) GetSessionInfo(sessionID string) (*Info, error) {
 		ProxyBaseURL:                        dbSession.ProxyBaseURL,
 		ProxyModelOverride:                  dbSession.ProxyModelOverride,
 		ProxyAPIKey:                         dbSession.ProxyAPIKey,
+		CLIBackend:                          dbSession.CLIBackend,
 	}
 
 	if dbSession.CompletedAt != nil {
@@ -915,6 +1090,7 @@ func (m *Manager) ListSessions() []Info {
 			ProxyBaseURL:                        dbSession.ProxyBaseURL,
 			ProxyModelOverride:                  dbSession.ProxyModelOverride,
 			ProxyAPIKey:                         dbSession.ProxyAPIKey,
+			CLIBackend:                          dbSession.CLIBackend,
 		}
 
 		// Set end time if completed
@@ -1076,65 +1252,73 @@ func (m *Manager) processStreamEvent(ctx context.Context, sessionID string, clau
 				})
 			}
 		case "init":
-			// Check if we need to populate the model
+			// Extract model info from init event and detect mismatches
 			session, err := m.store.GetSession(ctx, sessionID)
 			if err != nil {
 				slog.Error("failed to get session for model update", "error", err)
 				return nil // Non-fatal, continue processing
 			}
 
-			// Only update if model is empty and init event has a model
-			if session != nil && session.Model == "" && event.Model != "" {
-				// Store the full model ID
+			if session != nil && event.Model != "" {
 				modelID := event.Model
+				modelName := extractModelName(event.Model)
 
-				// Extract simple model name from API format (case-insensitive)
-				var modelName string
-				lowerModel := strings.ToLower(event.Model)
-				if strings.Contains(lowerModel, "opus") {
-					modelName = "opus"
-				} else if strings.Contains(lowerModel, "sonnet") {
-					modelName = "sonnet"
-				} else if strings.Contains(lowerModel, "haiku") {
-					modelName = "haiku"
+				// Check for model mismatch: user requested one model but CLI is using another
+				if session.Model != "" && !modelsMatch(session.Model, event.Model) {
+					warningMsg := fmt.Sprintf("Requested model '%s' was not found. Running with '%s' instead.", session.Model, modelName)
+					slog.Warn("model mismatch detected",
+						"session_id", sessionID,
+						"requested_model", session.Model,
+						"actual_model", event.Model,
+						"cli_backend", session.CLIBackend)
+
+					// Surface warning as a conversation event so the user sees it
+					convEvent := &store.ConversationEvent{
+						SessionID:       sessionID,
+						ClaudeSessionID: claudeSessionID,
+						EventType:       store.EventTypeSystem,
+						Role:            "system",
+						Content:         warningMsg,
+					}
+					if err := m.store.AddConversationEvent(ctx, convEvent); err != nil {
+						slog.Error("failed to add model mismatch warning", "error", err)
+					}
+
+					if m.eventBus != nil {
+						m.eventBus.Publish(bus.Event{
+							Type: bus.EventConversationUpdated,
+							Data: map[string]interface{}{
+								"session_id":        sessionID,
+								"claude_session_id": claudeSessionID,
+								"event_type":        "system",
+								"subtype":           "model_mismatch",
+								"content":           warningMsg,
+								"content_type":      "system",
+							},
+						})
+					}
 				}
 
-				// Update session with both model ID and simplified name
+				// Always update session with the actual model from the CLI
+				update := store.SessionUpdate{
+					ModelID: &modelID,
+				}
 				if modelName != "" {
-					update := store.SessionUpdate{
-						Model:   &modelName,
-						ModelID: &modelID,
-					}
-					if err := m.store.UpdateSession(ctx, sessionID, update); err != nil {
-						slog.Error("failed to update session model from init event",
-							"session_id", sessionID,
-							"model", modelName,
-							"model_id", modelID,
-							"error", err)
-					} else {
-						slog.Info("populated session model from init event",
-							"session_id", sessionID,
-							"model", modelName,
-							"model_id", modelID)
-					}
+					update.Model = &modelName
+				}
+				if err := m.store.UpdateSession(ctx, sessionID, update); err != nil {
+					slog.Error("failed to update session model from init event",
+						"session_id", sessionID,
+						"model", modelName,
+						"model_id", modelID,
+						"error", err)
 				} else {
-					// Still store the model ID even if we don't recognize the format
-					update := store.SessionUpdate{
-						ModelID: &modelID,
-					}
-					if err := m.store.UpdateSession(ctx, sessionID, update); err != nil {
-						slog.Error("failed to update session model_id from init event",
-							"session_id", sessionID,
-							"model_id", modelID,
-							"error", err)
-					} else {
-						slog.Debug("stored unrecognized model format in init event",
-							"session_id", sessionID,
-							"model_id", modelID)
-					}
+					slog.Info("updated session model from init event",
+						"session_id", sessionID,
+						"model", modelName,
+						"model_id", modelID)
 				}
 			}
-			// Don't store init event in conversation history - we only extract the model
 		}
 		// Other system events can be added as needed
 
@@ -1654,6 +1838,8 @@ func (m *Manager) ContinueSession(ctx context.Context, req ContinueSessionConfig
 
 	// Inherit title from parent session
 	dbSession.Title = parentSession.Title
+	// Inherit CLI backend from parent session
+	dbSession.CLIBackend = parentSession.CLIBackend
 	// Explicitly ensure inherited values are stored (in case NewSessionFromConfig didn't capture them)
 	if dbSession.Model == "" && parentSession.Model != "" {
 		dbSession.Model = parentSession.Model
@@ -1694,77 +1880,92 @@ func (m *Manager) ContinueSession(ctx context.Context, req ContinueSessionConfig
 		return nil, fmt.Errorf("failed to store session in database: %w", err)
 	}
 
-	// Re-apply MCP servers to the new session
-	// This ensures that forked sessions retain the MCP configuration
+	// Determine CLI backend from parent session
+	inheritedBackend := CLIBackend(parentSession.CLIBackend)
+	if inheritedBackend == "" {
+		inheritedBackend = CLIBackendClaude
+	}
 
-	// Add run_id and daemon socket to MCP server environments
-	// For HTTP servers, inject session ID header
-
-	// Ensure MCP config exists for injection
-	if config.MCPConfig == nil {
-		config.MCPConfig = &claudecode.MCPConfig{
-			MCPServers: make(map[string]claudecode.MCPServer),
+	if inheritedBackend == CLIBackendGemini {
+		// Gemini: use env vars for MCP, skip MCPConfig
+		if err := geminicli.EnsureCodelayerMCPRegistered(hldconfig.DefaultCLICommand, m.socketPath); err != nil {
+			slog.Warn("failed to register codelayer MCP in Gemini settings for continued session", "error", err)
 		}
-	}
+		if config.Env == nil {
+			config.Env = make(map[string]string)
+		}
+		config.Env["HUMANLAYER_SESSION_ID"] = sessionID
+		config.Env["HUMANLAYER_DAEMON_SOCKET"] = m.socketPath
+		config.Env["HUMANLAYER_RUN_ID"] = runID
+		config.MCPConfig = nil
+	} else {
+		// Claude: Re-apply MCP servers to the new session
+		// This ensures that forked sessions retain the MCP configuration
 
-	// Always update codelayer MCP server with child session ID
-	config.MCPConfig.MCPServers["codelayer"] = claudecode.MCPServer{
-		Command: hldconfig.DefaultCLICommand,
-		Args:    []string{"mcp", "claude_approvals"},
-		Env: map[string]string{
-			"HUMANLAYER_SESSION_ID":    sessionID, // Use child session ID
-			"HUMANLAYER_DAEMON_SOCKET": m.socketPath,
-		},
-	}
-	slog.Debug("updated codelayer MCP server for child session",
-		"session_id", sessionID,
-		"parent_session_id", req.ParentSessionID,
-		"socket_path", m.socketPath)
-
-	if config.MCPConfig != nil {
-		for name, server := range config.MCPConfig.MCPServers {
-			// Skip codelayer as we already configured it above
-			if name == "codelayer" {
-				continue
+		// Ensure MCP config exists for injection
+		if config.MCPConfig == nil {
+			config.MCPConfig = &claudecode.MCPConfig{
+				MCPServers: make(map[string]claudecode.MCPServer),
 			}
-			// Check if this is an HTTP MCP server
-			if server.Type == "http" {
-				// For HTTP servers, always set session ID header to child session ID
-				if server.Headers == nil {
-					server.Headers = make(map[string]string)
-				}
-				// Always set X-Session-ID to the new child session ID (replaces inherited parent ID)
-				server.Headers["X-Session-ID"] = sessionID
-			} else {
-				// For stdio servers, add environment variables
-				if server.Env == nil {
-					server.Env = make(map[string]string)
-				}
-				server.Env["HUMANLAYER_RUN_ID"] = runID
-				// Add daemon socket path so MCP servers connect to the correct daemon
-				if m.socketPath != "" {
-					server.Env["HUMANLAYER_DAEMON_SOCKET"] = m.socketPath
-				}
-			}
-			config.MCPConfig.MCPServers[name] = server
 		}
 
-		// Store MCP servers configuration
-		servers, err := store.MCPServersFromConfig(sessionID, config.MCPConfig.MCPServers)
-		if err != nil {
-			slog.Error("failed to convert MCP servers", "error", err)
-		} else if err := m.store.StoreMCPServers(ctx, sessionID, servers); err != nil {
-			slog.Error("failed to store MCP servers", "error", err)
+		// Always update codelayer MCP server with child session ID
+		config.MCPConfig.MCPServers["codelayer"] = claudecode.MCPServer{
+			Command: hldconfig.DefaultCLICommand,
+			Args:    []string{"mcp", "claude_approvals"},
+			Env: map[string]string{
+				"HUMANLAYER_SESSION_ID":    sessionID, // Use child session ID
+				"HUMANLAYER_DAEMON_SOCKET": m.socketPath,
+			},
 		}
-	}
-
-	// Set permission prompt tool to use the injected MCP server
-	if config.PermissionPromptTool == "" {
-		config.PermissionPromptTool = "mcp__codelayer__request_permission"
-		slog.Debug("auto-injected permission_prompt_tool for continued session",
+		slog.Debug("updated codelayer MCP server for child session",
 			"session_id", sessionID,
 			"parent_session_id", req.ParentSessionID,
-			"permission_prompt_tool", config.PermissionPromptTool)
+			"socket_path", m.socketPath)
+
+		if config.MCPConfig != nil {
+			for name, server := range config.MCPConfig.MCPServers {
+				// Skip codelayer as we already configured it above
+				if name == "codelayer" {
+					continue
+				}
+				// Check if this is an HTTP MCP server
+				if server.Type == "http" {
+					// For HTTP servers, always set session ID header to child session ID
+					if server.Headers == nil {
+						server.Headers = make(map[string]string)
+					}
+					server.Headers["X-Session-ID"] = sessionID
+				} else {
+					// For stdio servers, add environment variables
+					if server.Env == nil {
+						server.Env = make(map[string]string)
+					}
+					server.Env["HUMANLAYER_RUN_ID"] = runID
+					if m.socketPath != "" {
+						server.Env["HUMANLAYER_DAEMON_SOCKET"] = m.socketPath
+					}
+				}
+				config.MCPConfig.MCPServers[name] = server
+			}
+
+			// Store MCP servers configuration
+			servers, err := store.MCPServersFromConfig(sessionID, config.MCPConfig.MCPServers)
+			if err != nil {
+				slog.Error("failed to convert MCP servers", "error", err)
+			} else if err := m.store.StoreMCPServers(ctx, sessionID, servers); err != nil {
+				slog.Error("failed to store MCP servers", "error", err)
+			}
+		}
+
+		// Set permission prompt tool to use the injected MCP server
+		if config.PermissionPromptTool == "" {
+			config.PermissionPromptTool = "mcp__codelayer__request_permission"
+			slog.Debug("auto-injected permission_prompt_tool for continued session",
+				"session_id", sessionID,
+				"parent_session_id", req.ParentSessionID,
+				"permission_prompt_tool", config.PermissionPromptTool)
+		}
 	}
 
 	// Set proxy URL for resumed session when proxy is enabled
@@ -1772,18 +1973,15 @@ func (m *Manager) ContinueSession(ctx context.Context, req ContinueSessionConfig
 		if config.Env == nil {
 			config.Env = make(map[string]string)
 		}
-		// Point Claude back to our proxy endpoint
-		// Use the actual HTTP port if set, otherwise default to 7777
 		m.mu.RLock()
 		httpPort := m.httpPort
 		m.mu.RUnlock()
 		if httpPort == 0 {
-			httpPort = 7777 // fallback to default
+			httpPort = 7777
 			slog.Warn("HTTP port not set, using default", "default_port", httpPort)
 		}
 		proxyURL := fmt.Sprintf("http://localhost:%d/api/v1/anthropic_proxy/%s", httpPort, sessionID)
 		config.Env["ANTHROPIC_BASE_URL"] = proxyURL
-		// Claude CLI needs an API key to trigger requests, even though proxy handles auth
 		config.Env["ANTHROPIC_API_KEY"] = "proxy-handled"
 		slog.Info("Setting ANTHROPIC_BASE_URL for resumed session proxy",
 			"session_id", sessionID,
@@ -1792,24 +1990,29 @@ func (m *Manager) ContinueSession(ctx context.Context, req ContinueSessionConfig
 			"has_openrouter_key", os.Getenv("OPENROUTER_API_KEY") != "")
 	}
 
-	// Get Claude client (will attempt initialization if needed)
-	client, err := m.getClaudeClient()
-	if err != nil {
-		return nil, fmt.Errorf("cannot continue session: %w", err)
-	}
-
-	// Launch resumed Claude session
-	slog.Info("attempting to resume Claude session",
+	// Launch resumed session via the appropriate backend
+	slog.Info("attempting to resume session",
 		"session_id", sessionID,
 		"parent_session_id", req.ParentSessionID,
 		"parent_status", parentSession.Status,
+		"cli_backend", inheritedBackend,
 		"claude_session_id", parentSession.ClaudeSessionID,
-		"query", req.Query,
-		"proxy_enabled", dbSession.ProxyEnabled,
-		"proxy_base_url", dbSession.ProxyBaseURL,
-		"proxy_model", dbSession.ProxyModelOverride)
+		"query", req.Query)
 
-	claudeSession, err := client.Launch(config)
+	var claudeSession *claudecode.Session
+	if inheritedBackend == CLIBackendGemini {
+		geminiClient, gErr := m.getGeminiClient()
+		if gErr != nil {
+			return nil, fmt.Errorf("cannot continue session: %w", gErr)
+		}
+		claudeSession, err = geminiClient.Launch(config)
+	} else {
+		client, cErr := m.getClaudeClient()
+		if cErr != nil {
+			return nil, fmt.Errorf("cannot continue session: %w", cErr)
+		}
+		claudeSession, err = client.Launch(config)
+	}
 	if err != nil {
 		slog.Error("failed to resume Claude session from failed parent",
 			"session_id", sessionID,
@@ -1949,62 +2152,74 @@ func (m *Manager) InterruptSession(ctx context.Context, sessionID string) error 
 
 // launchDraftWithConfig launches a draft session using the existing launch flow
 func (m *Manager) launchDraftWithConfig(ctx context.Context, sessionID, runID string, config LaunchSessionConfig) error {
-	// Get Claude client (will attempt initialization if needed)
-	client, err := m.getClaudeClient()
-	if err != nil {
-		return fmt.Errorf("cannot launch session: %w", err)
+	// Determine CLI backend
+	draftBackend := config.CLIBackend
+	if draftBackend == "" {
+		draftBackend = CLIBackendClaude
 	}
 
 	claudeConfig := config.SessionConfig
 
-	// Inject daemon's CodeLayer MCP server configuration
-	if claudeConfig.MCPConfig == nil {
-		claudeConfig.MCPConfig = &claudecode.MCPConfig{
-			MCPServers: make(map[string]claudecode.MCPServer),
+	if draftBackend == CLIBackendGemini {
+		// Gemini: use env vars for MCP
+		if err := geminicli.EnsureCodelayerMCPRegistered(hldconfig.DefaultCLICommand, m.socketPath); err != nil {
+			slog.Warn("failed to register codelayer MCP in Gemini settings for draft", "error", err)
 		}
-	}
-
-	// Always inject codelayer MCP server (overwrite if exists)
-	claudeConfig.MCPConfig.MCPServers["codelayer"] = claudecode.MCPServer{
-		Command: hldconfig.DefaultCLICommand,
-		Args:    []string{"mcp", "claude_approvals"},
-		Env: map[string]string{
-			"HUMANLAYER_SESSION_ID":    sessionID,
-			"HUMANLAYER_DAEMON_SOCKET": m.socketPath,
-		},
-	}
-
-	// Add HUMANLAYER_RUN_ID and HUMANLAYER_DAEMON_SOCKET to MCP server environment
-	// For HTTP servers, inject session ID header
-	if claudeConfig.MCPConfig != nil {
-		for name, server := range claudeConfig.MCPConfig.MCPServers {
-			// Check if this is an HTTP MCP server
-			if server.Type == "http" {
-				if server.Headers == nil {
-					server.Headers = make(map[string]string)
-				}
-				if _, exists := server.Headers["X-Session-ID"]; !exists {
-					server.Headers["X-Session-ID"] = sessionID
-				}
-			} else {
-				if server.Env == nil {
-					server.Env = make(map[string]string)
-				}
-				server.Env["HUMANLAYER_RUN_ID"] = runID
-				if m.socketPath != "" {
-					server.Env["HUMANLAYER_DAEMON_SOCKET"] = m.socketPath
-				}
+		if claudeConfig.Env == nil {
+			claudeConfig.Env = make(map[string]string)
+		}
+		claudeConfig.Env["HUMANLAYER_SESSION_ID"] = sessionID
+		claudeConfig.Env["HUMANLAYER_DAEMON_SOCKET"] = m.socketPath
+		claudeConfig.Env["HUMANLAYER_RUN_ID"] = runID
+		claudeConfig.MCPConfig = nil
+	} else {
+		// Claude: inject MCP server configuration
+		if claudeConfig.MCPConfig == nil {
+			claudeConfig.MCPConfig = &claudecode.MCPConfig{
+				MCPServers: make(map[string]claudecode.MCPServer),
 			}
-			claudeConfig.MCPConfig.MCPServers[name] = server
 		}
-	}
 
-	// Set permission prompt tool to use the injected MCP server
-	if claudeConfig.PermissionPromptTool == "" {
-		claudeConfig.PermissionPromptTool = "mcp__codelayer__request_permission"
-		slog.Debug("auto-injected permission_prompt_tool for draft",
-			"session_id", sessionID,
-			"permission_prompt_tool", claudeConfig.PermissionPromptTool)
+		// Always inject codelayer MCP server (overwrite if exists)
+		claudeConfig.MCPConfig.MCPServers["codelayer"] = claudecode.MCPServer{
+			Command: hldconfig.DefaultCLICommand,
+			Args:    []string{"mcp", "claude_approvals"},
+			Env: map[string]string{
+				"HUMANLAYER_SESSION_ID":    sessionID,
+				"HUMANLAYER_DAEMON_SOCKET": m.socketPath,
+			},
+		}
+
+		// Add HUMANLAYER_RUN_ID and HUMANLAYER_DAEMON_SOCKET to MCP server environment
+		if claudeConfig.MCPConfig != nil {
+			for name, server := range claudeConfig.MCPConfig.MCPServers {
+				if server.Type == "http" {
+					if server.Headers == nil {
+						server.Headers = make(map[string]string)
+					}
+					if _, exists := server.Headers["X-Session-ID"]; !exists {
+						server.Headers["X-Session-ID"] = sessionID
+					}
+				} else {
+					if server.Env == nil {
+						server.Env = make(map[string]string)
+					}
+					server.Env["HUMANLAYER_RUN_ID"] = runID
+					if m.socketPath != "" {
+						server.Env["HUMANLAYER_DAEMON_SOCKET"] = m.socketPath
+					}
+				}
+				claudeConfig.MCPConfig.MCPServers[name] = server
+			}
+		}
+
+		// Set permission prompt tool to use the injected MCP server
+		if claudeConfig.PermissionPromptTool == "" {
+			claudeConfig.PermissionPromptTool = "mcp__codelayer__request_permission"
+			slog.Debug("auto-injected permission_prompt_tool for draft",
+				"session_id", sessionID,
+				"permission_prompt_tool", claudeConfig.PermissionPromptTool)
+		}
 	}
 
 	// Set proxy URL for this session ONLY when proxy is explicitly enabled
@@ -2023,20 +2238,38 @@ func (m *Manager) launchDraftWithConfig(ctx context.Context, sessionID, runID st
 		claudeConfig.Env["ANTHROPIC_API_KEY"] = "proxy-handled"
 	}
 
-	// Launch Claude session
-	slog.Info("launching draft session with Claude",
+	// Launch session via appropriate backend
+	slog.Info("launching draft session",
 		"session_id", sessionID,
 		"run_id", runID,
+		"cli_backend", draftBackend,
 		"query", claudeConfig.Query,
 		"working_dir", claudeConfig.WorkingDir)
 
-	claudeSession, err := client.Launch(claudeConfig)
+	var claudeSession *claudecode.Session
+	var err error
+	if draftBackend == CLIBackendGemini {
+		geminiClient, gErr := m.getGeminiClient()
+		if gErr != nil {
+			m.updateSessionStatus(ctx, sessionID, StatusFailed, gErr.Error())
+			return fmt.Errorf("cannot launch Gemini session: %w", gErr)
+		}
+		claudeSession, err = geminiClient.Launch(claudeConfig)
+	} else {
+		client, cErr := m.getClaudeClient()
+		if cErr != nil {
+			m.updateSessionStatus(ctx, sessionID, StatusFailed, cErr.Error())
+			return fmt.Errorf("cannot launch session: %w", cErr)
+		}
+		claudeSession, err = client.Launch(claudeConfig)
+	}
 	if err != nil {
-		slog.Error("failed to launch Claude session from draft",
+		slog.Error("failed to launch session from draft",
 			"session_id", sessionID,
+			"cli_backend", draftBackend,
 			"error", err)
 		m.updateSessionStatus(ctx, sessionID, StatusFailed, err.Error())
-		return fmt.Errorf("failed to launch Claude session: %w", err)
+		return fmt.Errorf("failed to launch session: %w", err)
 	}
 
 	// Wrap the session for storage
@@ -2276,6 +2509,7 @@ func (m *Manager) LaunchDraftSession(ctx context.Context, sessionID string, prom
 		Title:                      sess.Title,
 		AutoAcceptEdits:            sess.AutoAcceptEdits,
 		DangerouslySkipPermissions: sess.DangerouslySkipPermissions,
+		CLIBackend:                 CLIBackend(sess.CLIBackend),
 		ProxyEnabled:               sess.ProxyEnabled,
 		ProxyBaseURL:               sess.ProxyBaseURL,
 		ProxyModelOverride:         sess.ProxyModelOverride,
@@ -2364,6 +2598,37 @@ func (m *Manager) GetClaudeVersion() (string, error) {
 	}
 
 	return m.client.GetVersion()
+}
+
+// IsCLIAvailable checks if the specified CLI backend is available
+func (m *Manager) IsCLIAvailable(backend CLIBackend) bool {
+	switch backend {
+	case CLIBackendGemini:
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		return m.geminiClient != nil && m.geminiClientErr == nil
+	case CLIBackendClaude:
+		return m.IsClaudeAvailable()
+	default:
+		return false
+	}
+}
+
+// GetCLIBinaryPath returns the path to the specified CLI binary if available
+func (m *Manager) GetCLIBinaryPath(backend CLIBackend) string {
+	switch backend {
+	case CLIBackendGemini:
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		if m.geminiClient != nil {
+			return m.geminiClient.GetPath()
+		}
+		return ""
+	case CLIBackendClaude:
+		return m.GetClaudeBinaryPath()
+	default:
+		return ""
+	}
 }
 
 // StopAllSessions gracefully stops all active sessions with a timeout
@@ -2502,4 +2767,48 @@ func (m *Manager) UpdateSessionSettings(ctx context.Context, sessionID string, u
 	}
 
 	return nil
+}
+
+// extractModelName extracts a simplified model name from a full model identifier.
+// For Claude models: "claude-opus-4-1-20250805" → "opus"
+// For Gemini models: "gemini-2.5-pro-preview-05-06" → "gemini-2.5-pro-preview-05-06" (full string)
+// For unrecognized formats: returns the original string
+func extractModelName(fullModel string) string {
+	lower := strings.ToLower(fullModel)
+	if strings.Contains(lower, "opus") {
+		return "opus"
+	} else if strings.Contains(lower, "sonnet") {
+		return "sonnet"
+	} else if strings.Contains(lower, "haiku") {
+		return "haiku"
+	}
+	// For Gemini and all other models, use the full string as the name
+	return fullModel
+}
+
+// modelsMatch checks whether the actual model from the CLI init event
+// matches what the user requested. Uses case-insensitive substring matching
+// to handle aliases (e.g., "gemini-2.5-pro" → "gemini-2.5-pro-preview-05-06")
+// and simplified names (e.g., "opus" → "claude-opus-4-1-20250805").
+func modelsMatch(requested, actual string) bool {
+	reqLower := strings.ToLower(strings.TrimSpace(requested))
+	actLower := strings.ToLower(actual)
+
+	if reqLower == actLower {
+		return true
+	}
+
+	// Check if actual model contains the requested model as a substring.
+	// Handles: "opus" in "claude-opus-4-1-...", "gemini-2.5-pro" in "gemini-2.5-pro-preview-..."
+	if strings.Contains(actLower, reqLower) {
+		return true
+	}
+
+	// Also check the reverse: requested might be more specific than the simplified name.
+	// Handles: requested "claude-opus-4-1-20250805", actual simplified to "opus"
+	if strings.Contains(reqLower, actLower) {
+		return true
+	}
+
+	return false
 }
