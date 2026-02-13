@@ -1,4 +1,4 @@
-import { FolderOpen, TextSearch } from 'lucide-react'
+import { FolderOpen, TextSearch, Terminal } from 'lucide-react'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
@@ -13,11 +13,12 @@ import { MCPServerSelector } from '@/components/MCPServerSelector'
 import { MultiDirectoryInput } from '@/components/MultiDirectoryInput'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { HOTKEY_SCOPES } from '@/hooks/hotkeys/scopes'
 import { useLocalStorage } from '@/hooks/useLocalStorage'
 import { useRecentPaths } from '@/hooks/useRecentPaths'
 import { daemonClient } from '@/lib/daemon'
-import { type Session, type MCPConfig, ViewMode } from '@/lib/daemon/types'
+import { type Session, type MCPConfig, type CLIBackend, ViewMode } from '@/lib/daemon/types'
 import { logger } from '@/lib/logging'
 import { formatError } from '@/utils/errors'
 import { DangerouslySkipPermissionsDialog } from '../DangerouslySkipPermissionsDialog'
@@ -80,6 +81,13 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
     defaultDangerouslyBypassPermissionsSettingChecked,
   ] = useLocalStorage('draft-bypass-permissions', session?.dangerouslySkipPermissions ?? false)
   const [savedBypassTimeout, setSavedBypassTimeout] = useState<number | null>(15)
+
+  // CLI Backend Persistence
+  const [cliBackend, setCliBackend] = useLocalStorage<CLIBackend>(
+    'draft-cli-backend',
+    (session?.cliBackend as CLIBackend) || 'claude',
+  )
+  const cliBackendRef = useRef<CLIBackend>((session?.cliBackend as CLIBackend) || 'claude')
 
   // Model/Provider Persistence (via useLocalStorage)
   const [lastUsedModel, setLastUsedModel, lastUsedModelLoaded] = useLocalStorage('draft-last-model', '')
@@ -179,6 +187,10 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
     mcpConfigRef.current = mcpConfig
   }, [mcpConfig])
 
+  useEffect(() => {
+    cliBackendRef.current = cliBackend
+  }, [cliBackend])
+
   // ======== NAVIGATION AND INITIAL LOAD ========
 
   // Handle navigation and focus on mount
@@ -271,6 +283,7 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
         working_dir: workingDirectoryRef.current,
         mcp_config: mcpConfigRef.current,
         draft: true,
+        cli_backend: cliBackendRef.current,
       })
 
       const newSessionId = response.sessionId
@@ -342,6 +355,7 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
         proxyEnabled,
         proxyBaseUrl: proxyBaseUrl || undefined,
         proxyModelOverride: proxyModelOverride || undefined,
+        cliBackend: cliBackendRef.current,
       })
     } catch (error) {
       logger.error('Failed to sync draft:', error)
@@ -354,6 +368,7 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
     proxyEnabled,
     proxyBaseUrl,
     proxyModelOverride,
+    cliBackend,
     responseEditor,
   ])
 
@@ -389,6 +404,7 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
     proxyEnabled,
     proxyBaseUrl,
     proxyModelOverride,
+    cliBackend,
     // Intentionally omit syncToDaemon to avoid infinite re-renders
   ])
 
@@ -526,6 +542,29 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
       }
     },
     [setAdditionalDirectories, handleCreateDraft, syncToDaemon],
+  )
+
+  // Handle CLI backend change
+  const handleCliBackendChange = useCallback(
+    (value: CLIBackend) => {
+      setCliBackend(value)
+      cliBackendRef.current = value
+
+      // Reset model when switching backends
+      if (value === 'gemini') {
+        setModel('')
+        setProxyEnabled(false)
+        setProxyBaseUrl(null)
+        setProxyModelOverride(null)
+      }
+
+      if (!sessionIdRef.current && value) {
+        handleCreateDraft()
+      } else if (sessionIdRef.current) {
+        syncToDaemon()
+      }
+    },
+    [setCliBackend, handleCreateDraft, syncToDaemon],
   )
 
   // Handle model/provider changes
@@ -673,6 +712,47 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
           setShowCreateDirectoryDialog(true)
           setIsLaunchingDraft(false)
           return // Don't show error toast, let user decide via dialog
+        }
+
+        // Check for structured launch errors (400 with category code)
+        if (error.status === 400 && error.data?.error) {
+          const errDetail = error.data.error
+          const category = errDetail.code as string
+          const recovery = errDetail.details?.recovery as string | undefined
+
+          // Build actionable toast based on category
+          let title = 'Failed to launch session'
+          let description = errDetail.message || 'Unknown launch error'
+          let duration = 5000
+
+          switch (category) {
+            case 'binary_not_found':
+              title = 'CLI binary not found'
+              description = recovery || errDetail.message
+              duration = 10000 // Longer for install instructions
+              break
+            case 'permission_denied':
+              title = 'Permission denied'
+              description = recovery || errDetail.message
+              duration = 8000
+              break
+            case 'start_failed':
+              title = 'Failed to start CLI'
+              description = recovery || errDetail.message
+              break
+            case 'config_invalid':
+              title = 'Invalid configuration'
+              description = recovery || errDetail.message
+              break
+          }
+
+          toast.error(title, {
+            description,
+            duration,
+            closeButton: true,
+          })
+          setIsLaunchingDraft(false)
+          return
         }
 
         // Other errors
@@ -902,26 +982,35 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
     [handleToggleBypass],
   )
 
-  // Create a placeholder session for DraftLauncherInput when we don't have one yet
-  const displaySession =
-    session ||
-    ({
-      id: sessionId || null,
-      status: 'draft' as any,
-      query: '',
-      summary: '',
-      title: title,
-      createdAt: new Date(),
-      lastActivityAt: new Date(),
-      runId: '',
-      workingDir: workingDirectory,
-      model: model,
-      proxyEnabled: proxyEnabled,
-      proxyBaseUrl: proxyBaseUrl,
-      proxyModelOverride: proxyModelOverride,
-      autoAcceptEdits: defaultAutoAcceptEditsSetting,
-      dangerouslySkipPermissions: defaultDangerouslyBypassPermissionsSetting,
-    } as Session)
+  // Create a session for DraftLauncherInput, always using local draft state
+  // as the source of truth for draft-specific fields (cliBackend, model, proxy)
+  const displaySession = session
+    ? {
+        ...session,
+        cliBackend: cliBackend,
+        model: model,
+        proxyEnabled: proxyEnabled,
+        proxyBaseUrl: proxyBaseUrl ?? undefined,
+        proxyModelOverride: proxyModelOverride ?? undefined,
+      }
+    : ({
+        id: sessionId || null,
+        status: 'draft' as any,
+        query: '',
+        summary: '',
+        title: title,
+        createdAt: new Date(),
+        lastActivityAt: new Date(),
+        runId: '',
+        workingDir: workingDirectory,
+        model: model,
+        proxyEnabled: proxyEnabled,
+        proxyBaseUrl: proxyBaseUrl,
+        proxyModelOverride: proxyModelOverride,
+        autoAcceptEdits: defaultAutoAcceptEditsSetting,
+        dangerouslySkipPermissions: defaultDangerouslyBypassPermissionsSetting,
+        cliBackend: cliBackend,
+      } as Session)
 
   return (
     <HotkeyScopeBoundary scope={HOTKEY_SCOPES.DRAFT_LAUNCHER} componentName="DraftLauncherForm">
@@ -978,6 +1067,22 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
               onDirectoriesChange={handleAdditionalDirectoriesChange}
               recentDirectories={recentPaths}
             />
+          </div>
+
+          {/* CLI Backend Selection */}
+          <div className="mb-2">
+            <Label className="text-xs mb-1 uppercase tracking-wider text-muted-foreground">
+              <Terminal className="h-3 w-3 inline-block mr-1" /> cli backend
+            </Label>
+            <Select value={cliBackend} onValueChange={v => handleCliBackendChange(v as CLIBackend)}>
+              <SelectTrigger className="mt-1 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="claude">Claude Code</SelectItem>
+                <SelectItem value="gemini">Gemini CLI</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           {/* MCP Server Selection */}
