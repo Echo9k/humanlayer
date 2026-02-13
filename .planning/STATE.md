@@ -1,6 +1,6 @@
 # Project State: CodeLayer v1.1 Gemini CLI Backend
 
-**Last Updated:** 2026-02-13
+**Last Updated:** 2026-02-12
 **Milestone:** v1.1 Gemini CLI Backend
 
 ## Project Reference
@@ -14,14 +14,14 @@
 ## Current Position
 
 **Phase:** 5 - Concurrent Safety
-**Plan:** 01 of 02 (completed)
-**Status:** In Progress
-**Progress:** [█████████░] 89%
+**Plan:** 02 of 02 (completed)
+**Status:** Phase Complete
+**Progress:** [██████████] 100%
 
 ```
-[                                                ] 0%
+[████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░] 21%
 
-Phase 5: Concurrent Safety     [          ] 0/3 requirements
+Phase 5: Concurrent Safety     [██████████] 3/3 requirements ✓
 Phase 6: Error Visibility      [          ] 0/4 requirements
 Phase 7: Multi-Backend Health  [          ] 0/4 requirements
 Phase 8: User Communication    [          ] 0/3 requirements
@@ -37,17 +37,18 @@ Phase 8: User Communication    [          ] 0/3 requirements
 - 2,645 insertions, 408 deletions across 30 files
 
 **Milestone v1.1 (current):**
-- Phases completed: 0/4
-- Plans executed: 1/2 (Phase 5)
-- Tasks completed: 2
-- Time elapsed: 0.05 hours (3.2 minutes)
-- Files modified: 8
+- Phases completed: 1/4
+- Plans executed: 2/2 (Phase 5)
+- Tasks completed: 4
+- Time elapsed: 0.17 hours (10.2 minutes)
+- Files modified: 15
 
 **Phase 5 Execution Metrics:**
 
 | Plan | Duration | Tasks | Files | Commits | Status |
 |------|----------|-------|-------|---------|--------|
 | 05-01 | 3.2 min | 2 | 8 | 4 | Complete |
+| 05-02 | 7.1 min | 2 | 7 | 2 | Complete |
 
 ---
 
@@ -60,15 +61,18 @@ Phase 8: User Communication    [          ] 0/3 requirements
 | 2026-02-12 | Phase 5 before Phase 6 | Race conditions must be fixed before testing concurrent scenarios |
 | 2026-02-12 | 4-phase structure follows research dependency chain | Concurrent safety → Error visibility → Health checks → User communication |
 | 2026-02-12 | No new dependencies | testify + Go 1.24 stdlib sufficient for all hardening work |
-| 2026-02-13 | Lock file location: adjacent to settings.json | Simplifies cleanup and path resolution |
-| 2026-02-13 | Backoff parameters: 50ms initial, 500ms max, 2s timeout | Balances responsiveness with retry tolerance |
-| 2026-02-13 | Stale detection: PID-based with 30s fallback | Reliable process check with age-based safety net |
-| 2026-02-13 | Lock released immediately after write | Prevents deadlocks during long CLI launches |
-| 2026-02-13 | Minimal env vars: PATH/HOME/USER/TERM only | Prevents variable leakage between concurrent sessions |
+| 2026-02-12 | Lock file location: adjacent to settings.json | Simplifies cleanup and path resolution |
+| 2026-02-12 | Backoff parameters: 50ms initial, 500ms max, 2s timeout | Balances responsiveness with retry tolerance |
+| 2026-02-12 | Stale detection: PID-based with 30s fallback | Reliable process check with age-based safety net |
+| 2026-02-12 | Lock released immediately after write | Prevents deadlocks during long CLI launches |
+| 2026-02-12 | Minimal env vars: PATH/HOME/USER/TERM only | Prevents variable leakage between concurrent sessions |
+| 2026-02-12 | Migration backfill failure logs error but continues startup (degraded mode) | Ensures existing sessions don't prevent daemon startup |
+| 2026-02-12 | LaunchError metadata includes OS, arch, PATH, configured path, original error | Rich context for Phase 6 UI integration while keeping user messages concise |
+| 2026-02-12 | errors.As pattern for LaunchError | Enables downstream programmatic error categorization |
 
 ### Current TODOs
 
-None. Phase 5 Plan 01 completed successfully.
+None. Phase 5 completed successfully - ready for Phase 6 (Error Visibility).
 
 ### Known Blockers
 
@@ -112,5 +116,5 @@ Research completed 2026-02-12 with HIGH confidence. Key findings:
 ---
 
 *State initialized: 2026-02-12*
-*Last updated: 2026-02-13 - Completed Phase 5 Plan 01*
-*Next action: Execute Phase 5 Plan 02*
+*Last updated: 2026-02-12 - Completed Phase 5 (Concurrent Safety)*
+*Next action: Plan Phase 6 (Error Visibility)*
