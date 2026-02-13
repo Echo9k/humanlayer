@@ -1,6 +1,6 @@
 # Project State: CodeLayer v1.1 Gemini CLI Backend
 
-**Last Updated:** 2026-02-13
+**Last Updated:** 2026-02-13T03:25:26Z
 **Milestone:** v1.1 Gemini CLI Backend
 
 ## Project Reference
@@ -13,18 +13,18 @@
 
 ## Current Position
 
-**Phase:** 7 - Multi-Backend Health
-**Plan:** 02 of 02 (completed)
-**Status:** Complete
-**Progress:** [██████████] 100%
+**Phase:** 8 - User Communication
+**Plan:** 01 of 02 (completed)
+**Status:** In Progress
+**Progress:** [█████░░░░░] 50%
 
 ```
-[████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░] 31%
+[█████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░] 33%
 
 Phase 5: Concurrent Safety     [██████████] 3/3 requirements ✓
 Phase 6: Error Visibility      [██████████] 4/4 requirements ✓
 Phase 7: Multi-Backend Health  [██████████] 2/2 plans complete ✓
-Phase 8: User Communication    [          ] 0/3 requirements
+Phase 8: User Communication    [█████░░░░░] 1/2 plans complete
 ```
 
 ---
@@ -37,11 +37,11 @@ Phase 8: User Communication    [          ] 0/3 requirements
 - 2,645 insertions, 408 deletions across 30 files
 
 **Milestone v1.1 (current):**
-- Phases completed: 3/4
-- Plans executed: 6 (Phase 5: 2, Phase 6: 2, Phase 7: 2)
-- Tasks completed: 13
-- Time elapsed: 0.61 hours (36.8 minutes)
-- Files modified: 42
+- Phases completed: 3/4 (Phase 8 in progress)
+- Plans executed: 7 (Phase 5: 2, Phase 6: 2, Phase 7: 2, Phase 8: 1)
+- Tasks completed: 15
+- Time elapsed: 0.66 hours (39.6 minutes)
+- Files modified: 46
 
 **Phase 5 Execution Metrics:**
 
@@ -63,6 +63,12 @@ Phase 8: User Communication    [          ] 0/3 requirements
 |------|----------|-------|-------|---------|--------|
 | 07-01 | 4.4 min | 2 | 11 | 2 | Complete |
 | 07-02 | 3.2 min | 2 | 4 | 2 | Complete |
+
+**Phase 8 Execution Metrics:**
+
+| Plan | Duration | Tasks | Files | Commits | Status |
+|------|----------|-------|-------|---------|--------|
+| 08-01 | 2.8 min | 2 | 4 | 2 | Complete |
 
 ---
 
@@ -96,10 +102,14 @@ Phase 8: User Communication    [          ] 0/3 requirements
 | 2026-02-13 | healthCacheMu separate from m.mu | Prevents health checks from blocking session operations |
 | 2026-02-13 | GetHealth handler is pure mapper with no business logic | All health checking delegated to SessionManager for clean separation of concerns |
 | 2026-02-13 | Frontend treats unavailable as valid daemon connection | Daemon running but no backends available is not an error state |
+| 2026-02-13 | 60-second health polling interval in useBackendHealth | Server caches at 10s TTL, polling faster provides no benefit |
+| 2026-02-13 | localStorage key 'suppress-backend-warning' for user preference | Allows users to permanently dismiss backend switch warnings |
+| 2026-02-13 | BackendWarningModal and AutoFallbackModal follow DiscardDraftDialog pattern | Consistent modal UX with HotkeyScopeBoundary and keyboard shortcuts |
 
 ### Current TODOs
 
-None. Phase 7 completed successfully - ready for Phase 8 (User Communication).
+Phase 8 Plan 01 completed - created useBackendHealth hook and modal components.
+Next: Execute Phase 8 Plan 02 to wire modals into DraftLauncherForm.
 
 ### Known Blockers
 
@@ -132,7 +142,7 @@ Research completed 2026-02-12 with HIGH confidence. Key findings:
 1. Read this STATE.md for current position
 2. Check ROADMAP.md Phase 8 success criteria
 3. Review last entry in Decisions Log for context
-4. Continue with Phase 8 (User Communication)
+4. Continue with Phase 8 Plan 02 (DraftLauncherForm integration)
 
 **Context preservation strategy:**
 - All architectural decisions in PROJECT.md Key Decisions table
@@ -143,5 +153,5 @@ Research completed 2026-02-12 with HIGH confidence. Key findings:
 ---
 
 *State initialized: 2026-02-12*
-*Last updated: 2026-02-13 - Completed Phase 7 (Multi-Backend Health)*
-*Next action: Begin Phase 8 (User Communication)*
+*Last updated: 2026-02-13 - Completed Phase 8 Plan 01 (Backend Health Hook and Modals)*
+*Next action: Execute Phase 8 Plan 02 (DraftLauncherForm Integration)*
