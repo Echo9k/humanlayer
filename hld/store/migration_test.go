@@ -215,7 +215,7 @@ func TestMigration18Healing(t *testing.T) {
 				var version int
 				err = db.QueryRow("SELECT MAX(version) FROM schema_version").Scan(&version)
 				require.NoError(t, err)
-				assert.Equal(t, 25, version, "Database should be at version 25")
+				assert.Equal(t, 26, version, "Database should be at version 26")
 
 				t.Logf("After migration - user_settings exists: %d, additional_directories exists: %d, version: %d",
 					userSettingsExists, additionalDirsExists, version)
@@ -236,7 +236,7 @@ func TestMigration18Idempotency(t *testing.T) {
 	var version int
 	err = db.QueryRow("SELECT MAX(version) FROM schema_version").Scan(&version)
 	require.NoError(t, err)
-	assert.Equal(t, 25, version, "Should be at version 25")
+	assert.Equal(t, 26, version, "Should be at version 26")
 
 	// Try to manually run migration 18 logic again (simulating idempotency)
 	// This would happen if someone ran the migration twice
@@ -518,7 +518,7 @@ func TestAllMigrationStates(t *testing.T) {
 				// Check final version is 22
 				err = db.QueryRow("SELECT MAX(version) FROM schema_version").Scan(&currentVersion)
 				require.NoError(t, err)
-				assert.Equal(t, 25, currentVersion, "Should be at version 25 after all migrations")
+				assert.Equal(t, 26, currentVersion, "Should be at version 26 after all migrations")
 
 				// Verify both critical components exist
 				var userSettingsExists int
@@ -564,7 +564,7 @@ func TestMigrationFromBuggyState17(t *testing.T) {
 	var version int
 	err = db.QueryRow("SELECT MAX(version) FROM schema_version").Scan(&version)
 	require.NoError(t, err)
-	require.Equal(t, 25, version, "Fresh database should be at version 25")
+	require.Equal(t, 26, version, "Fresh database should be at version 26")
 
 	// Now simulate the buggy state by:
 	// 1. Remove migration 17 and 18 records
@@ -608,7 +608,7 @@ func TestMigrationFromBuggyState17(t *testing.T) {
 
 	err = db.QueryRow("SELECT MAX(version) FROM schema_version").Scan(&version)
 	require.NoError(t, err)
-	assert.Equal(t, 25, version, "Should be at version 25 after healing")
+	assert.Equal(t, 26, version, "Should be at version 26 after healing")
 
 	// Both components should exist
 	err = db.QueryRow(`
@@ -627,4 +627,122 @@ func TestMigrationFromBuggyState17(t *testing.T) {
 	assert.Equal(t, 1, additionalDirsExists, "additional_directories column should exist after healing")
 
 	t.Logf("Successfully healed database from buggy v17 state")
+}
+
+// TestMigration30BackfillCliBackend tests that migration 30 correctly backfills cli_backend for existing sessions
+func TestMigration30BackfillCliBackend(t *testing.T) {
+	// Use a file-based database for this test so state persists across close/reopen
+	tempDir := t.TempDir()
+	dbPath := tempDir + "/test.db"
+
+	// Create a fresh database and let it run all migrations
+	s, err := store.NewSQLiteStore(dbPath)
+	require.NoError(t, err)
+
+	db := s.GetDB()
+
+	// Verify we're at the latest version (should have migration 30)
+	var version int
+	err = db.QueryRow("SELECT MAX(version) FROM schema_version").Scan(&version)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, version, 30, "Fresh database should have migration 30")
+
+	// Simulate a pre-migration-30 state by rolling back
+	_, err = db.Exec(`DELETE FROM schema_version WHERE version >= 30`)
+	require.NoError(t, err)
+
+	// Insert test sessions with different cli_backend states
+	testSessions := []struct {
+		id         string
+		cliBackend interface{} // Use interface{} to allow NULL
+	}{
+		{"session-null", nil},        // NULL value
+		{"session-empty", ""},        // Empty string
+		{"session-gemini", "gemini"}, // Existing value that should not change
+		{"session-claude", "claude"}, // Existing claude value
+	}
+
+	for _, ts := range testSessions {
+		var query string
+		if ts.cliBackend == nil {
+			query = fmt.Sprintf(`
+				INSERT INTO sessions (id, run_id, query, status, cli_backend)
+				VALUES ('%s', '%s-run', 'test query', 'running', NULL)
+			`, ts.id, ts.id)
+		} else {
+			query = fmt.Sprintf(`
+				INSERT INTO sessions (id, run_id, query, status, cli_backend)
+				VALUES ('%s', '%s-run', 'test query', 'running', '%s')
+			`, ts.id, ts.id, ts.cliBackend)
+		}
+		_, err = db.Exec(query)
+		require.NoError(t, err, "Failed to insert test session %s", ts.id)
+	}
+
+	// Verify initial state before migration
+	var nullCount, emptyCount, geminiCount, claudeCount int
+	err = db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE cli_backend IS NULL`).Scan(&nullCount)
+	require.NoError(t, err)
+	assert.Equal(t, 1, nullCount, "Should have 1 NULL cli_backend before migration")
+
+	err = db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE cli_backend = ''`).Scan(&emptyCount)
+	require.NoError(t, err)
+	assert.Equal(t, 1, emptyCount, "Should have 1 empty cli_backend before migration")
+
+	err = db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE cli_backend = 'gemini'`).Scan(&geminiCount)
+	require.NoError(t, err)
+	assert.Equal(t, 1, geminiCount, "Should have 1 gemini cli_backend before migration")
+
+	// Close and reopen to trigger migration 30
+	_ = s.Close()
+
+	s, err = store.NewSQLiteStore(dbPath)
+	require.NoError(t, err, "Should be able to open database and run migration 30")
+	defer func() { _ = s.Close() }()
+
+	db = s.GetDB()
+
+	// Verify migration 30 was applied
+	err = db.QueryRow("SELECT MAX(version) FROM schema_version").Scan(&version)
+	require.NoError(t, err)
+	assert.GreaterOrEqual(t, version, 30, "Should be at least version 30 after migration")
+
+	// Verify backfill results
+	err = db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE cli_backend IS NULL`).Scan(&nullCount)
+	require.NoError(t, err)
+	assert.Equal(t, 0, nullCount, "Should have 0 NULL cli_backend after migration")
+
+	err = db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE cli_backend = ''`).Scan(&emptyCount)
+	require.NoError(t, err)
+	assert.Equal(t, 0, emptyCount, "Should have 0 empty cli_backend after migration")
+
+	// Verify the NULL and empty rows were backfilled to 'claude'
+	err = db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE cli_backend = 'claude'`).Scan(&claudeCount)
+	require.NoError(t, err)
+	assert.Equal(t, 3, claudeCount, "Should have 3 claude cli_backend after migration (2 backfilled + 1 existing)")
+
+	// Verify gemini value was not changed
+	err = db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE cli_backend = 'gemini'`).Scan(&geminiCount)
+	require.NoError(t, err)
+	assert.Equal(t, 1, geminiCount, "Should still have 1 gemini cli_backend after migration")
+
+	// Verify specific sessions
+	var cliBackend string
+	err = db.QueryRow(`SELECT cli_backend FROM sessions WHERE id = 'session-null'`).Scan(&cliBackend)
+	require.NoError(t, err)
+	assert.Equal(t, "claude", cliBackend, "NULL session should be backfilled to claude")
+
+	err = db.QueryRow(`SELECT cli_backend FROM sessions WHERE id = 'session-empty'`).Scan(&cliBackend)
+	require.NoError(t, err)
+	assert.Equal(t, "claude", cliBackend, "Empty session should be backfilled to claude")
+
+	err = db.QueryRow(`SELECT cli_backend FROM sessions WHERE id = 'session-gemini'`).Scan(&cliBackend)
+	require.NoError(t, err)
+	assert.Equal(t, "gemini", cliBackend, "Gemini session should remain unchanged")
+
+	err = db.QueryRow(`SELECT cli_backend FROM sessions WHERE id = 'session-claude'`).Scan(&cliBackend)
+	require.NoError(t, err)
+	assert.Equal(t, "claude", cliBackend, "Claude session should remain unchanged")
+
+	t.Logf("Successfully verified migration 30 backfill behavior")
 }

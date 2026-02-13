@@ -43,6 +43,12 @@ type Config struct {
 
 	// Claude configuration
 	ClaudePath string `mapstructure:"claude_path"`
+
+	// Gemini configuration
+	GeminiPath string `mapstructure:"gemini_path"`
+
+	// Default CLI backend for new sessions
+	DefaultBackend string `mapstructure:"default_backend"`
 }
 
 // Load loads configuration with priority: flags > env vars > config file > defaults
@@ -72,6 +78,8 @@ func Load() (*Config, error) {
 	_ = v.BindEnv("http_port", "HUMANLAYER_DAEMON_HTTP_PORT")
 	_ = v.BindEnv("http_host", "HUMANLAYER_DAEMON_HTTP_HOST")
 	_ = v.BindEnv("claude_path", "HUMANLAYER_CLAUDE_PATH")
+	_ = v.BindEnv("gemini_path", "HUMANLAYER_GEMINI_PATH")
+	_ = v.BindEnv("default_backend", "HUMANLAYER_DEFAULT_BACKEND")
 
 	// Set defaults
 	setDefaults(v)
@@ -93,6 +101,7 @@ func Load() (*Config, error) {
 	config.SocketPath = expandHome(config.SocketPath)
 	config.DatabasePath = expandHome(config.DatabasePath)
 	config.ClaudePath = expandHome(config.ClaudePath)
+	config.GeminiPath = expandHome(config.GeminiPath)
 
 	return &config, nil
 }
@@ -112,6 +121,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("http_port", port)
 	v.SetDefault("http_host", "127.0.0.1")
 	v.SetDefault("claude_path", DefaultClaudePath)
+	v.SetDefault("default_backend", "claude")
 }
 
 // getDefaultConfigDir returns the default configuration directory

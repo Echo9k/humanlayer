@@ -125,7 +125,10 @@ func (s *SQLiteStore) initSchema() error {
 		deleted_at TIMESTAMP NULL,
 
 		-- Additional directories for --add-dir support
-		additional_directories TEXT
+		additional_directories TEXT,
+
+		-- CLI backend: 'claude' or 'gemini'
+		cli_backend TEXT DEFAULT 'claude'
 	);
 	CREATE INDEX IF NOT EXISTS idx_sessions_claude ON sessions(claude_session_id);
 	CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status);
@@ -1268,6 +1271,68 @@ func (s *SQLiteStore) applyMigrations() error {
 		slog.Info("Migration 25 applied successfully")
 	}
 
+	// Migration 29: Add cli_backend column for multi-backend support (Gemini CLI)
+	if currentVersion < 29 {
+		slog.Info("Applying migration 29: Add cli_backend column for multi-backend support")
+
+		var cliBackendExists int
+		err := s.db.QueryRow(`
+			SELECT COUNT(*) FROM pragma_table_info('sessions')
+			WHERE name = 'cli_backend'
+		`).Scan(&cliBackendExists)
+		if err != nil {
+			return fmt.Errorf("failed to check for cli_backend column: %w", err)
+		}
+
+		if cliBackendExists == 0 {
+			_, err = s.db.Exec(`ALTER TABLE sessions ADD COLUMN cli_backend TEXT DEFAULT 'claude'`)
+			if err != nil {
+				return fmt.Errorf("failed to add cli_backend column: %w", err)
+			}
+		}
+
+		_, err = s.db.Exec(`
+			INSERT INTO schema_version (version, description)
+			VALUES (29, 'Add cli_backend column for multi-backend support')
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to record migration 29: %w", err)
+		}
+
+		slog.Info("Migration 29 applied successfully")
+	}
+
+	// Migration 30: Backfill cli_backend for existing NULL rows
+	if currentVersion < 30 {
+		slog.Info("Applying migration 30: Backfill cli_backend for existing sessions")
+
+		result, err := s.db.Exec(`
+			UPDATE sessions
+			SET cli_backend = 'claude'
+			WHERE cli_backend IS NULL OR cli_backend = ''
+		`)
+		if err != nil {
+			// Per user decision: on migration failure, start in degraded mode
+			slog.Error("Failed to backfill cli_backend, continuing in degraded mode", "error", err)
+		} else {
+			rowsAffected, _ := result.RowsAffected()
+			if rowsAffected > 0 {
+				slog.Info("Backfilled cli_backend for existing sessions", "count", rowsAffected)
+			}
+		}
+
+		// Record migration even if backfill had issues
+		_, err = s.db.Exec(`
+			INSERT INTO schema_version (version, description)
+			VALUES (30, 'Backfill cli_backend=claude for existing sessions')
+		`)
+		if err != nil {
+			return fmt.Errorf("failed to record migration 30: %w", err)
+		}
+
+		slog.Info("Migration 30 applied successfully")
+	}
+
 	return nil
 }
 
@@ -1331,9 +1396,16 @@ func (s *SQLiteStore) CreateSession(ctx context.Context, session *Session) error
 			permission_prompt_tool, allowed_tools, disallowed_tools,
 			status, created_at, last_activity_at, auto_accept_edits, archived, dangerously_skip_permissions, dangerously_skip_permissions_expires_at,
 			dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state,
+			cli_backend
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
+
+	// Default cli_backend to "claude" if empty
+	cliBackend := session.CLIBackend
+	if cliBackend == "" {
+		cliBackend = "claude"
+	}
 
 	_, err := s.db.ExecContext(ctx, query,
 		session.ID, session.RunID, session.ClaudeSessionID, session.ParentSessionID,
@@ -1345,6 +1417,7 @@ func (s *SQLiteStore) CreateSession(ctx context.Context, session *Session) error
 		session.DangerouslySkipPermissionsTimeoutMs,
 		session.ProxyEnabled, session.ProxyBaseURL, session.ProxyModelOverride, session.ProxyAPIKey,
 		session.AdditionalDirectories, session.EditorState,
+		cliBackend,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create session: %w", err)
@@ -1491,6 +1564,10 @@ func (s *SQLiteStore) UpdateSession(ctx context.Context, sessionID string, updat
 		setParts = append(setParts, "editor_state = ?")
 		args = append(args, *updates.EditorState)
 	}
+	if updates.CLIBackend != nil {
+		setParts = append(setParts, "cli_backend = ?")
+		args = append(args, *updates.CLIBackend)
+	}
 
 	if len(setParts) == 0 {
 		// No fields to update is OK - this is a no-op
@@ -1589,7 +1666,8 @@ func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Sessio
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 			duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at,
+			cli_backend
 		FROM sessions WHERE id = ?
 	`
 
@@ -1610,6 +1688,7 @@ func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Sessio
 	var additionalDirectories sql.NullString
 	var editorState sql.NullString
 	var deletedAt sql.NullTime
+	var cliBackend sql.NullString
 
 	err := s.db.QueryRowContext(ctx, query, sessionID).Scan(
 		&session.ID, &session.RunID, &claudeSessionID, &parentSessionID,
@@ -1621,6 +1700,7 @@ func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Sessio
 		&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 		&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
 		&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
+		&cliBackend,
 	)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("session not found: %s", sessionID)
@@ -1713,6 +1793,12 @@ func (s *SQLiteStore) GetSession(ctx context.Context, sessionID string) (*Sessio
 		session.DeletedAt = &deletedAt.Time
 	}
 
+	// Handle cli_backend - default to "claude"
+	session.CLIBackend = cliBackend.String
+	if session.CLIBackend == "" {
+		session.CLIBackend = "claude"
+	}
+
 	return &session, nil
 }
 
@@ -1726,7 +1812,8 @@ func (s *SQLiteStore) GetSessionByRunID(ctx context.Context, runID string) (*Ses
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 			duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at,
+			cli_backend
 		FROM sessions
 		WHERE run_id = ?
 	`
@@ -1748,6 +1835,7 @@ func (s *SQLiteStore) GetSessionByRunID(ctx context.Context, runID string) (*Ses
 	var additionalDirectories sql.NullString
 	var editorState sql.NullString
 	var deletedAt sql.NullTime
+	var cliBackend sql.NullString
 
 	err := s.db.QueryRowContext(ctx, query, runID).Scan(
 		&session.ID, &session.RunID, &claudeSessionID, &parentSessionID,
@@ -1759,6 +1847,7 @@ func (s *SQLiteStore) GetSessionByRunID(ctx context.Context, runID string) (*Ses
 		&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 		&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
 		&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
+		&cliBackend,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil // No session found
@@ -1851,6 +1940,12 @@ func (s *SQLiteStore) GetSessionByRunID(ctx context.Context, runID string) (*Ses
 		session.DeletedAt = &deletedAt.Time
 	}
 
+	// Handle cli_backend - default to "claude"
+	session.CLIBackend = cliBackend.String
+	if session.CLIBackend == "" {
+		session.CLIBackend = "claude"
+	}
+
 	return &session, nil
 }
 
@@ -1864,7 +1959,8 @@ func (s *SQLiteStore) ListSessions(ctx context.Context) ([]*Session, error) {
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 		duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at,
+			cli_backend
 		FROM sessions
 		WHERE deleted_at IS NULL
 		ORDER BY last_activity_at DESC
@@ -1895,6 +1991,7 @@ func (s *SQLiteStore) ListSessions(ctx context.Context) ([]*Session, error) {
 		var additionalDirectories sql.NullString
 		var editorState sql.NullString
 		var deletedAt sql.NullTime
+		var cliBackend sql.NullString
 
 		err := rows.Scan(
 			&session.ID, &session.RunID, &claudeSessionID, &parentSessionID,
@@ -1906,6 +2003,7 @@ func (s *SQLiteStore) ListSessions(ctx context.Context) ([]*Session, error) {
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
 			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
+			&cliBackend,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -1997,6 +2095,12 @@ func (s *SQLiteStore) ListSessions(ctx context.Context) ([]*Session, error) {
 			session.DeletedAt = &deletedAt.Time
 		}
 
+		// Handle cli_backend - default to "claude"
+		session.CLIBackend = cliBackend.String
+		if session.CLIBackend == "" {
+			session.CLIBackend = "claude"
+		}
+
 		sessions = append(sessions, &session)
 	}
 
@@ -2024,7 +2128,8 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 			duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at,
+			cli_backend
 		FROM sessions
 		WHERE 1=1
 		AND NOT EXISTS (
@@ -2077,6 +2182,7 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 		var additionalDirectories sql.NullString
 		var editorState sql.NullString
 		var deletedAt sql.NullTime
+		var cliBackend sql.NullString
 
 		err := rows.Scan(
 			&session.ID, &session.RunID, &claudeSessionID, &parentSessionID,
@@ -2088,6 +2194,7 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
 			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
+			&cliBackend,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -2179,6 +2286,12 @@ func (s *SQLiteStore) SearchSessionsByTitle(ctx context.Context, query string, l
 			session.DeletedAt = &deletedAt.Time
 		}
 
+		// Handle cli_backend - default to "claude"
+		session.CLIBackend = cliBackend.String
+		if session.CLIBackend == "" {
+			session.CLIBackend = "claude"
+		}
+
 		sessions = append(sessions, &session)
 	}
 
@@ -2205,7 +2318,8 @@ func (s *SQLiteStore) GetExpiredDangerousPermissionsSessions(ctx context.Context
 			cost_usd, input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, effective_context_tokens,
 		duration_ms, num_turns, result_content, error_message, auto_accept_edits, archived, reviewed,
 			dangerously_skip_permissions, dangerously_skip_permissions_expires_at, dangerously_skip_permissions_timeout_ms,
-			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at
+			proxy_enabled, proxy_base_url, proxy_model_override, proxy_api_key, additional_directories, editor_state, deleted_at,
+			cli_backend
 		FROM sessions
 		WHERE dangerously_skip_permissions = 1
 			AND dangerously_skip_permissions_expires_at IS NOT NULL
@@ -2240,6 +2354,7 @@ func (s *SQLiteStore) GetExpiredDangerousPermissionsSessions(ctx context.Context
 		var additionalDirectories sql.NullString
 		var editorState sql.NullString
 		var deletedAt sql.NullTime
+		var cliBackend sql.NullString
 
 		err := rows.Scan(
 			&session.ID, &session.RunID, &claudeSessionID, &parentSessionID,
@@ -2251,6 +2366,7 @@ func (s *SQLiteStore) GetExpiredDangerousPermissionsSessions(ctx context.Context
 			&durationMS, &numTurns, &resultContent, &errorMessage, &session.AutoAcceptEdits,
 			&archived, &reviewed, &session.DangerouslySkipPermissions, &dangerouslySkipPermissionsExpiresAt, &dangerouslySkipPermissionsTimeoutMs,
 			&proxyEnabled, &proxyBaseURL, &proxyModelOverride, &proxyAPIKey, &additionalDirectories, &editorState, &deletedAt,
+			&cliBackend,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan session: %w", err)
@@ -2340,6 +2456,12 @@ func (s *SQLiteStore) GetExpiredDangerousPermissionsSessions(ctx context.Context
 		// Handle deleted_at
 		if deletedAt.Valid {
 			session.DeletedAt = &deletedAt.Time
+		}
+
+		// Handle cli_backend - default to "claude"
+		session.CLIBackend = cliBackend.String
+		if session.CLIBackend == "" {
+			session.CLIBackend = "claude"
 		}
 
 		sessions = append(sessions, &session)
