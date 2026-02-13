@@ -62,8 +62,8 @@ Plans:
 **Plans:** 2 plans
 
 Plans:
-- [ ] 06-01-PLAN.md — LaunchError extraction in API handlers + dropped event tracking in stream parsers
-- [ ] 06-02-PLAN.md — Actionable error toasts in frontend + dropped event warning badge in StatusBar
+- [x] 06-01-PLAN.md — LaunchError extraction in API handlers + dropped event tracking in stream parsers
+- [x] 06-02-PLAN.md — Actionable error toasts in frontend + dropped event warning badge in StatusBar
 
 **Success Criteria:**
 1. Launching Gemini when binary not installed shows error toast with installation command: "Install with: npm install -g @google/generative-ai-cli"
@@ -71,7 +71,7 @@ Plans:
 3. Buffer overflow error logs include context: last successful event type, session ID, and current working directory
 4. Permission denied error on binary shows recovery steps: "File exists but not executable. Run: chmod +x /path/to/gemini"
 
-**Status:** Planned
+**Status:** Complete (2026-02-12)
 
 ---
 
@@ -119,11 +119,11 @@ Plans:
 | 3. Multi-Directory Draft Sessions | v1.0 | 1/1 | Complete | 2026-02-07 |
 | 4. Shared Command Discovery | v1.0 | 2/2 | Complete | 2026-02-07 |
 | 5. Concurrent Safety | v1.1 | 2/2 | Complete | 2026-02-12 |
-| 6. Error Visibility | v1.1 | 0/2 | Planned | — |
+| 6. Error Visibility | v1.1 | 2/2 | Complete | 2026-02-12 |
 | 7. Multi-Backend Health | v1.1 | 0/0 | Pending | — |
 | 8. User Communication | v1.1 | 0/0 | Pending | — |
 
-**v1.1 Progress:** 21% (3/14 requirements complete)
+**v1.1 Progress:** 50% (7/14 requirements complete)
 
 ---
 
@@ -152,5 +152,5 @@ All 14 v1.1 requirements mapped to phases:
 
 ---
 
-*Last updated: 2026-02-12 (Phase 6 planned)*
-*Next: /gsd:execute-phase 6*
+*Last updated: 2026-02-12 (Phase 6 complete)*
+*Next: /gsd:plan-phase 7*
