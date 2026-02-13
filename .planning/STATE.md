@@ -13,16 +13,16 @@
 
 ## Current Position
 
-**Phase:** 5 - Concurrent Safety
-**Plan:** 02 of 02 (completed)
-**Status:** Phase Complete
-**Progress:** [██████████] 100%
+**Phase:** 6 - Error Visibility
+**Plan:** 01 of 02 (completed)
+**Status:** In Progress
+**Progress:** [█████████░] 91%
 
 ```
-[████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░] 21%
+[█████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░] 23%
 
 Phase 5: Concurrent Safety     [██████████] 3/3 requirements ✓
-Phase 6: Error Visibility      [          ] 0/4 requirements
+Phase 6: Error Visibility      [█████░░░░░] 2/4 requirements (50%)
 Phase 7: Multi-Backend Health  [          ] 0/4 requirements
 Phase 8: User Communication    [          ] 0/3 requirements
 ```
@@ -38,10 +38,10 @@ Phase 8: User Communication    [          ] 0/3 requirements
 
 **Milestone v1.1 (current):**
 - Phases completed: 1/4
-- Plans executed: 2/2 (Phase 5)
-- Tasks completed: 4
-- Time elapsed: 0.17 hours (10.2 minutes)
-- Files modified: 15
+- Plans executed: 3 (Phase 5: 2, Phase 6: 1)
+- Tasks completed: 6
+- Time elapsed: 0.28 hours (16.6 minutes)
+- Files modified: 23
 
 **Phase 5 Execution Metrics:**
 
@@ -49,6 +49,12 @@ Phase 8: User Communication    [          ] 0/3 requirements
 |------|----------|-------|-------|---------|--------|
 | 05-01 | 3.2 min | 2 | 8 | 4 | Complete |
 | 05-02 | 7.1 min | 2 | 7 | 2 | Complete |
+
+**Phase 6 Execution Metrics:**
+
+| Plan | Duration | Tasks | Files | Commits | Status |
+|------|----------|-------|-------|---------|--------|
+| 06-01 | 6.4 min | 2 | 8 | 2 | Complete |
 
 ---
 
@@ -69,10 +75,14 @@ Phase 8: User Communication    [          ] 0/3 requirements
 | 2026-02-12 | Migration backfill failure logs error but continues startup (degraded mode) | Ensures existing sessions don't prevent daemon startup |
 | 2026-02-12 | LaunchError metadata includes OS, arch, PATH, configured path, original error | Rich context for Phase 6 UI integration while keeping user messages concise |
 | 2026-02-12 | errors.As pattern for LaunchError | Enables downstream programmatic error categorization |
+| 2026-02-13 | LaunchError category in Code field, recovery in Details map | Clean frontend parsing without regex hacks on Message string |
+| 2026-02-13 | Dropped event tracking via thread-safe Session methods | Supports concurrent access from stream parser and monitoring goroutines |
+| 2026-02-13 | slog.Warn for dropped events (not Debug) | Ensures production visibility - Debug often disabled in production |
+| 2026-02-13 | ContinueSession excluded from LaunchError handling | Needs OpenAPI spec update to add 400 response type (currently only 201/404/500) |
 
 ### Current TODOs
 
-None. Phase 5 completed successfully - ready for Phase 6 (Error Visibility).
+None. Phase 6-01 completed successfully - ready for Phase 6-02 (Frontend Error Visibility).
 
 ### Known Blockers
 
@@ -116,5 +126,5 @@ Research completed 2026-02-12 with HIGH confidence. Key findings:
 ---
 
 *State initialized: 2026-02-12*
-*Last updated: 2026-02-12 - Completed Phase 5 (Concurrent Safety)*
-*Next action: Plan Phase 6 (Error Visibility)*
+*Last updated: 2026-02-13 - Completed Phase 6 Plan 01 (Error Visibility Backend)*
+*Next action: Execute Phase 6 Plan 02 (Frontend Error Visibility)*
