@@ -78,6 +78,19 @@ func getGeminiSettingsPath() string {
 }
 
 func readGeminiSettings(path string) (*GeminiSettings, error) {
+	// Acquire read lock to prevent reading during write
+	// Use short timeout since reads should be fast
+	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
+	defer cancel()
+
+	fileLock, err := lockSettingsFile(ctx, path)
+	if err != nil {
+		// If we can't get the lock, the file might be being written
+		// Return a retryable error
+		return nil, err
+	}
+	defer fileLock.Unlock()
+
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
