@@ -1,4 +1,4 @@
-import { FolderOpen, TextSearch, Terminal } from 'lucide-react'
+import { FolderOpen, TextSearch, Terminal, XCircle, AlertCircle } from 'lucide-react'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
@@ -21,10 +21,13 @@ import { daemonClient } from '@/lib/daemon'
 import { type Session, type MCPConfig, type CLIBackend, ViewMode } from '@/lib/daemon/types'
 import { logger } from '@/lib/logging'
 import { formatError } from '@/utils/errors'
+import { useBackendHealth } from '@/hooks/useBackendHealth'
 import { DangerouslySkipPermissionsDialog } from '../DangerouslySkipPermissionsDialog'
 import { DiscardDraftDialog } from './DiscardDraftDialog'
 import { CreateDirectoryDialog } from './CreateDirectoryDialog'
 import { DraftLauncherInput } from './DraftLauncherInput'
+import { BackendWarningModal } from './BackendWarningModal'
+import { AutoFallbackModal } from './AutoFallbackModal'
 
 interface DraftLauncherFormProps {
   session: Session | null
@@ -127,6 +130,22 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
 
   // MCP Config State
   const [mcpConfig, setMcpConfig] = useState<MCPConfig | undefined>(undefined)
+
+  // Backend health status
+  const { health: backendHealth } = useBackendHealth()
+
+  // Backend warning modal state
+  const [showBackendWarning, setShowBackendWarning] = useState(false)
+  const [pendingBackendSwitch, setPendingBackendSwitch] = useState<CLIBackend | null>(null)
+
+  // Auto-fallback modal state
+  const [showAutoFallback, setShowAutoFallback] = useState(false)
+  const [autoFallbackInfo, setAutoFallbackInfo] = useState<{
+    unavailableBackend: CLIBackend
+    availableBackend: CLIBackend
+    unavailableReason: string
+    availableVersion?: string
+  } | null>(null)
 
   // UI State
   const [isLaunchingDraft, setIsLaunchingDraft] = useState(false)
@@ -544,8 +563,8 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
     [setAdditionalDirectories, handleCreateDraft, syncToDaemon],
   )
 
-  // Handle CLI backend change
-  const handleCliBackendChange = useCallback(
+  // Apply CLI backend change (extracted from handleCliBackendChange for warning modal)
+  const applyCliBackendChange = useCallback(
     (value: CLIBackend) => {
       setCliBackend(value)
       cliBackendRef.current = value
@@ -566,6 +585,41 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
     },
     [setCliBackend, handleCreateDraft, syncToDaemon],
   )
+
+  // Handle CLI backend change
+  const handleCliBackendChange = useCallback(
+    (value: CLIBackend) => {
+      // Only warn when CHANGING backends (not initial selection or same value)
+      if (value !== cliBackend) {
+        // Check localStorage suppression
+        const suppressed = localStorage.getItem('suppress-backend-warning') === 'true'
+        if (!suppressed) {
+          setPendingBackendSwitch(value)
+          setShowBackendWarning(true)
+          return // Don't apply yet - wait for modal confirmation
+        }
+      }
+
+      // Apply the change (original logic)
+      applyCliBackendChange(value)
+    },
+    [cliBackend, applyCliBackendChange],
+  )
+
+  // Handle backend warning modal confirmation
+  const handleBackendWarningConfirm = useCallback(() => {
+    setShowBackendWarning(false)
+    if (pendingBackendSwitch) {
+      applyCliBackendChange(pendingBackendSwitch)
+      setPendingBackendSwitch(null)
+    }
+  }, [pendingBackendSwitch, applyCliBackendChange])
+
+  // Handle backend warning modal cancel
+  const handleBackendWarningCancel = useCallback(() => {
+    setShowBackendWarning(false)
+    setPendingBackendSwitch(null)
+  }, [])
 
   // Handle model/provider changes
   const handleModelChange = useCallback(
@@ -726,11 +780,31 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
           let duration = 5000
 
           switch (category) {
-            case 'binary_not_found':
+            case 'binary_not_found': {
+              // Check if alternative backend is available for auto-fallback
+              const currentBackend = cliBackendRef.current
+              const alternativeBackend: CLIBackend = currentBackend === 'claude' ? 'gemini' : 'claude'
+              const altHealth = alternativeBackend === 'claude' ? backendHealth.claude : backendHealth.gemini
+
+              if (altHealth?.available) {
+                // Show auto-fallback modal instead of just a toast
+                setAutoFallbackInfo({
+                  unavailableBackend: currentBackend,
+                  availableBackend: alternativeBackend,
+                  unavailableReason: recovery || errDetail.message || `${currentBackend} binary not found`,
+                  availableVersion: altHealth.version ?? undefined,
+                })
+                setShowAutoFallback(true)
+                setIsLaunchingDraft(false)
+                return // Don't show toast - modal handles communication
+              }
+
+              // No alternative available - show toast as before
               title = 'CLI binary not found'
               description = recovery || errDetail.message
-              duration = 10000 // Longer for install instructions
+              duration = 10000
               break
+            }
             case 'permission_denied':
               title = 'Permission denied'
               description = recovery || errDetail.message
@@ -773,8 +847,33 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
       proxyModelOverride,
       proxyEnabled,
       proxyBaseUrl,
+      backendHealth,
     ],
   )
+
+  // Handle auto-fallback modal - switch backend and retry
+  const handleAutoFallbackSwitch = useCallback(() => {
+    setShowAutoFallback(false)
+    if (autoFallbackInfo) {
+      // Switch backend and retry launch
+      applyCliBackendChange(autoFallbackInfo.availableBackend)
+
+      // Small delay to allow state to settle, then retry
+      setTimeout(() => {
+        handleLaunchDraft({
+          autoAcceptEdits: defaultAutoAcceptEditsSetting,
+          dangerouslySkipPermissions: defaultDangerouslyBypassPermissionsSetting,
+        })
+      }, 100)
+    }
+    setAutoFallbackInfo(null)
+  }, [autoFallbackInfo, applyCliBackendChange, handleLaunchDraft, defaultAutoAcceptEditsSetting, defaultDangerouslyBypassPermissionsSetting])
+
+  // Handle auto-fallback modal cancel
+  const handleAutoFallbackCancel = useCallback(() => {
+    setShowAutoFallback(false)
+    setAutoFallbackInfo(null)
+  }, [])
 
   // Handle discard draft
   const handleDiscardDraft = useCallback(async () => {
@@ -1079,10 +1178,37 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="claude">Claude Code</SelectItem>
-                <SelectItem value="gemini">Gemini CLI</SelectItem>
+                <SelectItem value="claude">
+                  <div className="flex items-center gap-2">
+                    <span>Claude Code</span>
+                    {backendHealth.claude?.available === false && (
+                      <XCircle className="h-3.5 w-3.5 text-destructive" />
+                    )}
+                  </div>
+                </SelectItem>
+                <SelectItem value="gemini">
+                  <div className="flex items-center gap-2">
+                    <span>Gemini CLI</span>
+                    {backendHealth.gemini?.available === false && (
+                      <XCircle className="h-3.5 w-3.5 text-destructive" />
+                    )}
+                  </div>
+                </SelectItem>
               </SelectContent>
             </Select>
+            {/* Inline status message for unavailable backend */}
+            {cliBackend === 'claude' && backendHealth.claude?.available === false && (
+              <div className="flex items-center gap-1.5 text-destructive text-xs mt-1">
+                <AlertCircle className="h-3 w-3 flex-shrink-0" />
+                <span>Claude binary not found. Install from claude.ai/code or switch to Gemini.</span>
+              </div>
+            )}
+            {cliBackend === 'gemini' && backendHealth.gemini?.available === false && (
+              <div className="flex items-center gap-1.5 text-destructive text-xs mt-1">
+                <AlertCircle className="h-3 w-3 flex-shrink-0" />
+                <span>Gemini CLI not found. Install with: npm install -g @google/gemini-cli</span>
+              </div>
+            )}
           </div>
 
           {/* MCP Server Selection */}
@@ -1148,6 +1274,28 @@ export const DraftLauncherForm: React.FC<DraftLauncherFormProps> = ({
             setDirectoryToCreate(null)
           }}
         />
+
+        {/* Backend Warning Modal */}
+        <BackendWarningModal
+          open={showBackendWarning}
+          fromBackend={cliBackend}
+          toBackend={pendingBackendSwitch || cliBackend}
+          onConfirm={handleBackendWarningConfirm}
+          onCancel={handleBackendWarningCancel}
+        />
+
+        {/* Auto-Fallback Modal */}
+        {autoFallbackInfo && (
+          <AutoFallbackModal
+            open={showAutoFallback}
+            unavailableBackend={autoFallbackInfo.unavailableBackend}
+            availableBackend={autoFallbackInfo.availableBackend}
+            unavailableReason={autoFallbackInfo.unavailableReason}
+            availableVersion={autoFallbackInfo.availableVersion}
+            onSwitchBackend={handleAutoFallbackSwitch}
+            onCancel={handleAutoFallbackCancel}
+          />
+        )}
       </div>
     </HotkeyScopeBoundary>
   )
