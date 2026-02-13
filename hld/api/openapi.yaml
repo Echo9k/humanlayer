@@ -1226,7 +1226,12 @@ components:
       properties:
         status:
           type: string
-          enum: [ok, degraded]
+          enum: [ok, degraded, unavailable]
+          description: |
+            Health status of the daemon:
+            - ok: Both Claude and Gemini backends available
+            - degraded: One backend unavailable
+            - unavailable: Both backends unavailable
           example: ok
         version:
           type: string
@@ -1235,29 +1240,35 @@ components:
           type: object
           properties:
             claude:
-              type: object
-              properties:
-                available:
-                  type: boolean
-                  description: Whether Claude binary is available
-                path:
-                  type: string
-                  nullable: true
-                  description: Path to Claude binary if available
-                version:
-                  type: string
-                  nullable: true
-                  description: Claude binary version (e.g., "1.0.110")
-                version_error:
-                  type: string
-                  nullable: true
-                  description: Error message if version check failed
-                error:
-                  type: string
-                  nullable: true
-                  description: Error message if Claude is not available
-              required:
-                - available
+              $ref: '#/components/schemas/BackendHealth'
+            gemini:
+              $ref: '#/components/schemas/BackendHealth'
+
+    # Backend Health
+    BackendHealth:
+      type: object
+      properties:
+        available:
+          type: boolean
+          description: Whether backend binary is available
+        path:
+          type: string
+          nullable: true
+          description: Path to backend binary if available
+        version:
+          type: string
+          nullable: true
+          description: Backend version (e.g., "1.0.110")
+        version_error:
+          type: string
+          nullable: true
+          description: Error message if version check failed
+        error:
+          type: string
+          nullable: true
+          description: Error message if backend is not available
+      required:
+        - available
 
     # Debug Info Response
     DebugInfoResponse:
@@ -1355,6 +1366,11 @@ components:
           type: string
           description: Working directory for the session
           example: /home/user/project
+        cli_backend:
+          type: string
+          enum: [claude, gemini]
+          description: CLI backend used for this session
+          example: claude
         additional_directories:
           type: array
           items:
@@ -1484,9 +1500,13 @@ components:
           type: string
           description: Optional title for the session
           example: "CSV Processing Script"
+        cli_backend:
+          type: string
+          enum: [claude, gemini]
+          description: CLI backend to use for this session
+          default: claude
         model:
           type: string
-          enum: [opus, sonnet, haiku]
           description: Model to use for the session
         mcp_config:
           $ref: '#/components/schemas/MCPConfig'
@@ -1755,6 +1775,11 @@ components:
           type: string
           description: JSON blob of editor state for draft sessions
           example: '{"content":"console.log(\"hello\");","cursorPosition":24}'
+        cli_backend:
+          type: string
+          enum: [claude, gemini]
+          description: CLI backend for this session
+          example: claude
         status:
           $ref: '#/components/schemas/SessionStatus'
           description: Update session status (only draft ↔ discarded transitions allowed)

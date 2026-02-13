@@ -28,6 +28,10 @@ import {
  */
 export interface HealthResponse {
     /**
+     * Health status of the daemon:
+     * - ok: Both Claude and Gemini backends available
+     * - degraded: One backend unavailable
+     * - unavailable: Both backends unavailable
      * 
      * @type {string}
      * @memberof HealthResponse
@@ -53,7 +57,8 @@ export interface HealthResponse {
  */
 export const HealthResponseStatusEnum = {
     Ok: 'ok',
-    Degraded: 'degraded'
+    Degraded: 'degraded',
+    Unavailable: 'unavailable'
 } as const;
 export type HealthResponseStatusEnum = typeof HealthResponseStatusEnum[keyof typeof HealthResponseStatusEnum];
 

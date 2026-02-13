@@ -13,13 +13,13 @@
  */
 
 import { mapValues } from '../runtime';
-import type { HealthResponseDependenciesClaude } from './HealthResponseDependenciesClaude';
+import type { BackendHealth } from './BackendHealth';
 import {
-    HealthResponseDependenciesClaudeFromJSON,
-    HealthResponseDependenciesClaudeFromJSONTyped,
-    HealthResponseDependenciesClaudeToJSON,
-    HealthResponseDependenciesClaudeToJSONTyped,
-} from './HealthResponseDependenciesClaude';
+    BackendHealthFromJSON,
+    BackendHealthFromJSONTyped,
+    BackendHealthToJSON,
+    BackendHealthToJSONTyped,
+} from './BackendHealth';
 
 /**
  * 
@@ -29,10 +29,16 @@ import {
 export interface HealthResponseDependencies {
     /**
      * 
-     * @type {HealthResponseDependenciesClaude}
+     * @type {BackendHealth}
      * @memberof HealthResponseDependencies
      */
-    claude?: HealthResponseDependenciesClaude;
+    claude?: BackendHealth;
+    /**
+     * 
+     * @type {BackendHealth}
+     * @memberof HealthResponseDependencies
+     */
+    gemini?: BackendHealth;
 }
 
 /**
@@ -52,7 +58,8 @@ export function HealthResponseDependenciesFromJSONTyped(json: any, ignoreDiscrim
     }
     return {
         
-        'claude': json['claude'] == null ? undefined : HealthResponseDependenciesClaudeFromJSON(json['claude']),
+        'claude': json['claude'] == null ? undefined : BackendHealthFromJSON(json['claude']),
+        'gemini': json['gemini'] == null ? undefined : BackendHealthFromJSON(json['gemini']),
     };
 }
 
@@ -67,7 +74,8 @@ export function HealthResponseDependenciesToJSONTyped(value?: HealthResponseDepe
 
     return {
         
-        'claude': HealthResponseDependenciesClaudeToJSON(value['claude']),
+        'claude': BackendHealthToJSON(value['claude']),
+        'gemini': BackendHealthToJSON(value['gemini']),
     };
 }
 

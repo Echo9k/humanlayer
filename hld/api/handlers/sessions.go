@@ -1580,13 +1580,7 @@ func (h *SessionHandlers) GetHealth(ctx context.Context, req api.GetHealthReques
 	}
 
 	// Always add dependencies to show Claude status
-	claudeInfo := struct {
-		Available    bool    `json:"available"`
-		Error        *string `json:"error"`
-		Path         *string `json:"path"`
-		Version      *string `json:"version"`
-		VersionError *string `json:"version_error"`
-	}{
+	claudeInfo := api.BackendHealth{
 		Available:    claudeAvailable,
 		Version:      claudeVersion,
 		VersionError: versionError,
@@ -1602,13 +1596,8 @@ func (h *SessionHandlers) GetHealth(ctx context.Context, req api.GetHealthReques
 	}
 
 	response.Dependencies = &struct {
-		Claude *struct {
-			Available    bool    `json:"available"`
-			Error        *string `json:"error"`
-			Path         *string `json:"path"`
-			Version      *string `json:"version"`
-			VersionError *string `json:"version_error"`
-		} `json:"claude,omitempty"`
+		Claude *api.BackendHealth `json:"claude,omitempty"`
+		Gemini *api.BackendHealth `json:"gemini,omitempty"`
 	}{
 		Claude: &claudeInfo,
 	}

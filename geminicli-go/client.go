@@ -3,6 +3,7 @@ package geminicli
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
 	claudecode "github.com/humanlayer/humanlayer/claudecode-go"
 )
@@ -56,11 +58,23 @@ func (c *Client) GetPath() string {
 	return c.geminiPath
 }
 
-// GetVersion executes gemini --version and returns the version string.
+// GetVersion executes gemini --version and returns the version string with 5-second timeout.
 func (c *Client) GetVersion() (string, error) {
-	cmd := exec.Command(c.geminiPath, "--version")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, c.geminiPath, "--version")
 	out, err := cmd.Output()
 	if err != nil {
+		// Check if timeout occurred
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("gemini --version timed out after 5 seconds")
+		}
+		// Handle exit errors with stderr
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			stderr := string(exitErr.Stderr)
+			return "", fmt.Errorf("failed to get gemini version (exit code %d): %s", exitErr.ExitCode(), stderr)
+		}
 		return "", fmt.Errorf("failed to get gemini version: %w", err)
 	}
 	return strings.TrimSpace(string(out)), nil
