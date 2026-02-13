@@ -13,6 +13,14 @@ type ApprovalReconciler interface {
 	ReconcileApprovalsForSession(ctx context.Context, runID string) error
 }
 
+// CLIBackend represents the CLI backend to use for a session
+type CLIBackend string
+
+const (
+	CLIBackendClaude CLIBackend = "claude"
+	CLIBackendGemini CLIBackend = "gemini"
+)
+
 // Status represents the current state of a session
 type Status string
 
@@ -68,17 +76,19 @@ type Info struct {
 	ProxyBaseURL                        string             `json:"proxy_base_url,omitempty"`
 	ProxyModelOverride                  string             `json:"proxy_model_override,omitempty"`
 	ProxyAPIKey                         string             `json:"proxy_api_key,omitempty"`
+	CLIBackend                          string             `json:"cli_backend,omitempty"`
 }
 
 // LaunchSessionConfig contains the configuration for launching a new session
 type LaunchSessionConfig struct {
 	claudecode.SessionConfig
 	// Daemon-level settings that don't get passed to Claude Code
-	Title                             string // Session title (optional)
-	AutoAcceptEdits                   bool   // Auto-accept edit tools
-	DangerouslySkipPermissions        bool   // Whether to auto-approve all tools
-	DangerouslySkipPermissionsTimeout *int64 // Optional timeout in milliseconds
-	CreateDirectoryIfNotExists        bool   // Create working directory if it doesn't exist
+	Title                             string     // Session title (optional)
+	AutoAcceptEdits                   bool       // Auto-accept edit tools
+	DangerouslySkipPermissions        bool       // Whether to auto-approve all tools
+	DangerouslySkipPermissionsTimeout *int64     // Optional timeout in milliseconds
+	CreateDirectoryIfNotExists        bool       // Create working directory if it doesn't exist
+	CLIBackend                        CLIBackend // CLI backend: "claude" or "gemini"
 	// Proxy configuration
 	ProxyEnabled       bool   // Whether proxy is enabled
 	ProxyBaseURL       string // Proxy base URL
@@ -113,6 +123,15 @@ type DirectoryNotFoundError struct {
 
 func (e *DirectoryNotFoundError) Error() string {
 	return e.Message
+}
+
+// BackendHealthInfo contains health information for a single CLI backend
+type BackendHealthInfo struct {
+	Available    bool
+	Path         string
+	Version      string
+	VersionError string
+	Error        string
 }
 
 // SessionManager defines the interface for managing Claude Code sessions
@@ -158,6 +177,16 @@ type SessionManager interface {
 
 	// GetClaudeVersion returns the Claude binary version if available
 	GetClaudeVersion() (string, error)
+
+	// IsCLIAvailable checks if the specified CLI backend is available
+	IsCLIAvailable(backend CLIBackend) bool
+
+	// GetCLIBinaryPath returns the path to the specified CLI binary if available
+	GetCLIBinaryPath(backend CLIBackend) string
+
+	// GetHealthStatus returns cached health status for all backends
+	// Returns overall status ("ok", "degraded", "unavailable"), plus per-backend info
+	GetHealthStatus() (status string, claude *BackendHealthInfo, gemini *BackendHealthInfo)
 }
 
 // ReadToolResult represents the JSON structure of a Read tool result
@@ -198,7 +227,7 @@ func SessionToInfo(s store.Session) Info {
 		ProxyBaseURL:                        s.ProxyBaseURL,
 		ProxyModelOverride:                  s.ProxyModelOverride,
 		ProxyAPIKey:                         s.ProxyAPIKey,
-		// Note: CLICommand is not stored in database, it's a build-time constant
+		CLIBackend:                          s.CLIBackend,
 	}
 
 	if s.CompletedAt != nil {

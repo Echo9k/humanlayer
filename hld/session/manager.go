@@ -20,6 +20,8 @@ import (
 	"github.com/humanlayer/humanlayer/hld/store"
 )
 
+const healthCacheTTL = 10 * time.Second
+
 // Manager handles the lifecycle of Claude Code sessions
 type Manager struct {
 	activeProcesses    map[string]ClaudeSession // Maps session ID to active Claude process
@@ -38,6 +40,12 @@ type Manager struct {
 	pendingQueries     sync.Map // map[sessionID]query - stores queries waiting for Claude session ID
 	socketPath         string   // Daemon socket path for MCP servers
 	httpPort           int      // HTTP server port for proxy endpoint
+	// Health check cache (10s TTL)
+	healthCacheMu     sync.RWMutex
+	healthCacheTime   time.Time
+	healthCacheStatus string
+	healthCacheClaude *BackendHealthInfo
+	healthCacheGemini *BackendHealthInfo
 }
 
 // Compile-time check that Manager implements SessionManager
@@ -2650,6 +2658,134 @@ func (m *Manager) GetCLIBinaryPath(backend CLIBackend) string {
 	default:
 		return ""
 	}
+}
+
+// GetHealthStatus returns cached health status for all backends
+func (m *Manager) GetHealthStatus() (status string, claude *BackendHealthInfo, gemini *BackendHealthInfo) {
+	// Fast path: check cache with read lock
+	m.healthCacheMu.RLock()
+	if time.Since(m.healthCacheTime) < healthCacheTTL {
+		status = m.healthCacheStatus
+		claude = m.healthCacheClaude
+		gemini = m.healthCacheGemini
+		m.healthCacheMu.RUnlock()
+		slog.Debug("Health status cache hit",
+			"status", status,
+			"cache_age_ms", time.Since(m.healthCacheTime).Milliseconds())
+		return
+	}
+	m.healthCacheMu.RUnlock()
+
+	// Slow path: refresh cache with write lock
+	m.healthCacheMu.Lock()
+	defer m.healthCacheMu.Unlock()
+
+	// Double-check: another goroutine may have refreshed
+	if time.Since(m.healthCacheTime) < healthCacheTTL {
+		slog.Debug("Health status cache refreshed by another goroutine")
+		return m.healthCacheStatus, m.healthCacheClaude, m.healthCacheGemini
+	}
+
+	slog.Debug("Refreshing health status cache")
+
+	// Check each backend
+	claudeInfo := m.checkBackendHealth(CLIBackendClaude)
+	geminiInfo := m.checkBackendHealth(CLIBackendGemini)
+
+	// Compute overall status
+	// - ok: Both available
+	// - degraded: One available
+	// - unavailable: None available
+	overallStatus := "unavailable"
+	if claudeInfo.Available && geminiInfo.Available {
+		overallStatus = "ok"
+	} else if claudeInfo.Available || geminiInfo.Available {
+		overallStatus = "degraded"
+	}
+
+	// Update cache
+	m.healthCacheStatus = overallStatus
+	m.healthCacheClaude = claudeInfo
+	m.healthCacheGemini = geminiInfo
+	m.healthCacheTime = time.Now()
+
+	slog.Debug("Health status cache refreshed",
+		"status", overallStatus,
+		"claude_available", claudeInfo.Available,
+		"gemini_available", geminiInfo.Available)
+
+	return overallStatus, claudeInfo, geminiInfo
+}
+
+// checkBackendHealth checks the health of a single backend
+func (m *Manager) checkBackendHealth(backend CLIBackend) *BackendHealthInfo {
+	info := &BackendHealthInfo{}
+
+	// Check availability (binary presence)
+	available := m.IsCLIAvailable(backend)
+	info.Available = available
+
+	if !available {
+		info.Error = fmt.Sprintf("%s binary not found in PATH or configured location", backend)
+		slog.Debug("Backend not available",
+			"backend", backend,
+			"error", info.Error)
+		return info
+	}
+
+	// Get binary path
+	path := m.GetCLIBinaryPath(backend)
+	info.Path = path
+
+	// Get version with timeout
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	version, err := m.getBackendVersion(ctx, backend)
+	if err != nil {
+		// Version check failed, but backend is still available
+		info.VersionError = err.Error()
+		slog.Warn("Backend version check failed",
+			"backend", backend,
+			"path", path,
+			"error", err)
+	} else {
+		info.Version = version
+		slog.Debug("Backend version retrieved",
+			"backend", backend,
+			"version", version,
+			"path", path)
+	}
+
+	return info
+}
+
+// getBackendVersion gets the version of a specific backend
+func (m *Manager) getBackendVersion(ctx context.Context, backend CLIBackend) (string, error) {
+	switch backend {
+	case CLIBackendClaude:
+		return m.GetClaudeVersion()
+	case CLIBackendGemini:
+		return m.getGeminiVersion()
+	default:
+		return "", fmt.Errorf("unknown backend: %s", backend)
+	}
+}
+
+// getGeminiVersion gets the Gemini CLI version
+func (m *Manager) getGeminiVersion() (string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	if m.geminiClient == nil {
+		return "", fmt.Errorf("gemini client not available")
+	}
+
+	if m.geminiClientErr != nil {
+		return "", fmt.Errorf("gemini not available: %w", m.geminiClientErr)
+	}
+
+	return m.geminiClient.GetVersion()
 }
 
 // StopAllSessions gracefully stops all active sessions with a timeout
